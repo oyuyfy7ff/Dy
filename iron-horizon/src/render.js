@@ -274,7 +274,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (this.cam.z < 1.6 && game.cache.cent) {
-        ctx.font = `600 ${Math.max(14, Math.min(28, 22 * this.cam.z + 6))}px Kanit, system-ui, sans-serif`;
+        ctx.font = `600 ${Math.max(14, Math.min(28, 22 * this.cam.z + 6))}px system-ui, sans-serif`;
         for (const co of G.countries) {
           const c = game.cache.cent[co.id];
           if (!c || !co.alive) continue;
@@ -284,7 +284,7 @@
         }
       }
       if (this.cam.z >= 0.7) {
-        ctx.font = '500 12px Kanit, system-ui, sans-serif';
+        ctx.font = '500 12px system-ui, sans-serif';
         for (const city of G.cities) {
           const s = this.w2s(game.cx(city.tile) * T, (game.cy(city.tile) + 0.85) * T);
           if (s.x < -50 || s.y < -20 || s.x > this.vw + 50 || s.y > this.vh + 20) continue;

@@ -57,6 +57,8 @@
       if (k === 'start') return this.app.startFromForm();
       if (k === 'load') return this.app.load();
       if (k === 'close') return this.closeModal();
+      if (k === 'continue') return this.app.continueGame();
+      if (k === 'help') return this.app.showHelp();
       if (!this.game) return;
       const g = this.game, p = g.G.player;
       const run = (type, args) => { g.issue(p, type, args); g.flush(); this.sig = ''; this.refresh(); };
@@ -242,12 +244,12 @@
       if (!this.game) return;
       for (const id of [...this.R.selected]) if (!this.game.G.units.some((u) => u.id === id)) this.R.selected.delete(id);
       this.renderTop();
+      document.documentElement.style.setProperty('--top', this.top.offsetHeight + 'px');
       this.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
       if (!this.tab) { this.panel.classList.remove('open'); return; }
       this.panel.classList.add('open');
       const html = this['tab_' + this.tab]();
       if (html !== this.sig) { this.sig = html; this.panel.innerHTML = html; }
-      document.documentElement.style.setProperty('--top', this.top.offsetHeight + 'px');
     }
 
     renderTop() {
@@ -332,7 +334,7 @@
 
     tab_menu() {
       const has = !!this.app.hasSave();
-      return `<div class="row"><button data-act="save">💾 บันทึกเกม</button><button data-act="load" ${has ? '' : 'disabled'}>📂 โหลดเกม</button><button data-act="new">🆕 เกมใหม่</button></div>
+      return `<div class="row"><button data-act="save">💾 บันทึกเกม</button><button data-act="load" ${has ? '' : 'disabled'}>📂 โหลดเกม</button><button data-act="new">🆕 เกมใหม่ / เมนูหลัก</button><button data-act="help">❓ วิธีเล่น</button></div>
         <div class="hint" style="line-height:1.7">
         <b>วิธีเล่น</b><br>
         • สร้างฟาร์ม เหมือง บ่อน้ำมัน และโรงงาน เพื่อให้มีรายได้ (แถบบนแสดงยอดคงเหลือและรายรับต่อวัน)<br>

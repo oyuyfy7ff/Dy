@@ -52,6 +52,8 @@
     const n = countBuildings(game, c);
     const has = (type) => game.buildingsOf(c, type, true).length > 0;
     const ownCities = G.cities.filter((ct) => G.owner[ct.tile] === c).length;
+    const D = C.difficulty[G.difficulty] || C.difficulty.normal;
+    const isHuman = (i) => i === G.player && !G.countries[i].ai;
     const enemies = [];
     for (let i = 0; i < G.N; i++) if (game.atWar(c, i)) enemies.push(i);
 
@@ -70,7 +72,7 @@
     // ---- กองทัพ ----
     const myUnits = game.unitsOf(c);
     const queuedUnits = co.queue.filter((q) => UN[q.type]).length;
-    const desired = Math.min(45, 4 + Math.floor(day / 6) + (enemies.length ? 6 : 0));
+    const desired = Math.min(45, Math.round((4 + Math.floor(day / 6) + (enemies.length ? 6 : 0)) * D.units));
     let trained = 0;
     while (myUnits.length + queuedUnits + trained < desired && trained < 3) {
       const reserve = 150;
@@ -89,7 +91,8 @@
       for (let i = 0; i < G.N; i++) {
         if (i === c || !G.countries[i].alive || !game.neighbors(c, i)) continue;
         if (G.truce[c * G.N + i] > day) continue;
-        const s = game.strength(i);
+        if (isHuman(i) && day < D.warDay) continue;
+        const s = game.strength(i) * (isHuman(i) ? D.warMul : 1);
         if (s < ts) { ts = s; target = i; }
       }
       // ยิ่งสงบนานยิ่งกระหายสงคราม

@@ -1,0 +1,2200 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Iron Horizon</title>
+  <style>
+:root {
+  --bg: #0f1720; --panel: rgba(14, 22, 32, 0.93); --line: #2a3a4c; --text: #e8eef5; --muted: #8fa3b8;
+  --accent: #ffb347; --bad: #ff6b5b; --good: #5bd68a; --top: 44px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; user-select: none; -webkit-user-select: none; }
+#map { position: fixed; inset: 0; touch-action: none; display: block; }
+
+#top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+  padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+.who { display: inline-flex; gap: 6px; align-items: center; margin-right: 4px; }
+.flag { width: 16px; height: 12px; border-radius: 2px; display: inline-block; border: 1px solid #0008; vertical-align: middle; }
+.res { display: inline-flex; gap: 4px; align-items: baseline; padding: 2px 8px; border-radius: 999px; background: #ffffff10; white-space: nowrap; }
+.res small { color: var(--good); font-size: 11px; }
+.res small.neg { color: var(--bad); }
+.res.short { outline: 1px solid var(--bad); }
+.res.war { background: #7a2020; }
+.speed { margin-left: auto; display: flex; gap: 4px; }
+.speed button { padding: 3px 8px; font-size: 12px; }
+
+button { font: inherit; color: var(--text); background: #22324a; border: 1px solid #33496a; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+button:hover:not(:disabled) { background: #2b3f5c; }
+button.on { background: var(--accent); color: #1b1206; border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.danger { background: #5a2323; border-color: #7a3030; }
+button.good { background: #1f4a32; border-color: #2c6a47; }
+a[data-act] { color: var(--text); text-decoration: underline dotted; cursor: pointer; }
+
+#bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-direction: column; pointer-events: none; }
+#panel { pointer-events: auto; background: var(--panel); border-top: 1px solid var(--line); max-height: 42vh; overflow: auto; padding: 10px; display: none; }
+#panel.open { display: block; }
+#tabs { pointer-events: auto; display: flex; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+#tabs button { flex: 1; border-radius: 0; border: none; border-right: 1px solid var(--line); background: transparent; padding: 10px 2px; font-size: 14px; }
+#tabs button:last-child { border-right: none; }
+#tabs button.on { background: #ffb34722; color: var(--accent); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.card { background: #ffffff08; border: 1px solid var(--line); border-radius: 10px; padding: 8px; text-align: left; }
+.card b { display: block; }
+.card.on { outline: 2px solid var(--accent); }
+.cost { font-size: 12px; color: var(--muted); }
+.cost .no, .card .no { color: var(--bad); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.hint { color: var(--muted); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.bar { height: 6px; background: #ffffff14; border-radius: 3px; overflow: hidden; margin-top: 3px; max-width: 220px; }
+.bar i { display: block; height: 100%; }
+.tag { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: #ffffff14; white-space: nowrap; }
+.tag.war { background: #7a2020; color: #ffd0c8; }
+.tag.truce { background: #4a4a20; }
+
+#toasts { position: fixed; top: calc(var(--top) + 8px); left: 10px; z-index: 6; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: min(420px, 80vw); }
+.toast { background: var(--panel); border-left: 3px solid var(--muted); padding: 6px 10px; border-radius: 6px; font-size: 13px; animation: fade 5s forwards; }
+.toast.good { border-color: var(--good); }
+.toast.bad { border-color: var(--bad); }
+.toast.war { border-color: #ff3b3b; background: rgba(70, 14, 14, 0.93); }
+@keyframes fade { 0% { opacity: 0; transform: translateX(-8px); } 5% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+#modebar { position: fixed; top: calc(var(--top) + 8px); right: 10px; z-index: 6; background: var(--accent); color: #1b1206; padding: 6px 12px; border-radius: 8px; font-size: 13px; display: none; cursor: pointer; }
+#tip { position: fixed; z-index: 6; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none; pointer-events: none; max-width: 240px; line-height: 1.5; }
+
+#modal { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #05080ccc; }
+#modal.hidden { display: none; }
+.box { background: #121c28; border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(440px, 92vw); max-height: 90vh; overflow: auto; }
+.box h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 3px; color: var(--accent); }
+.box h2 { margin: 0 0 8px; }
+.box label { display: block; margin: 12px 0 4px; color: var(--muted); font-size: 13px; }
+.box input, .box select { width: 100%; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: #0b121a; color: var(--text); }
+
+@media (max-width: 600px) {
+  .toast { font-size: 12px; padding: 4px 8px; }
+  #tabs button { font-size: 13px; }
+}
+.help p { margin: 8px 0; line-height: 1.55; font-size: 14px; }
+
+</style>
+</head>
+<body>
+  <canvas id="map"></canvas>
+  <div id="top"></div>
+  <div id="toasts"></div>
+  <div id="modebar"></div>
+  <div id="tip"></div>
+  <div id="bottom">
+    <div id="panel"></div>
+    <nav id="tabs">
+      <button data-tab="build">🏗️ สร้าง</button>
+      <button data-tab="army">🪖 กองทัพ</button>
+      <button data-tab="strike">🚀 โจมตี</button>
+      <button data-tab="diplo">🤝 การทูต</button>
+      <button data-tab="menu">☰ เมนู</button>
+    </nav>
+  </div>
+  <div id="modal" class="hidden"></div>
+
+  <script>
+// ข้อมูลเกมทั้งหมด (data-driven) แก้ค่าตรงนี้เพื่อบาลานซ์หรือเพิ่มของใหม่ได้โดยไม่ต้องแก้โค้ดระบบ
+// เวลา (time) นับเป็น "วัน" ในเกม, ราคา (cost) และผลผลิต (produce/upkeep) นับต่อวัน
+(function () {
+  'use strict';
+  const IH = (window.IH = window.IH || {});
+
+  IH.CONTENT = {
+    resources: {
+      money: { name: 'เงิน', icon: '💰' },
+      food: { name: 'อาหาร', icon: '🌾' },
+      metal: { name: 'โลหะ', icon: '⛏️' },
+      oil: { name: 'น้ำมัน', icon: '🛢️' },
+    },
+
+    // ลำดับต้องตรงกับรหัสในแผนที่ (0 = น้ำ)
+    terrains: [
+      { id: 'water', name: 'ทะเล', color: [38, 86, 130], move: 99, def: 1 },
+      { id: 'plains', name: 'ทุ่งราบ', color: [122, 168, 86], move: 1, def: 1 },
+      { id: 'forest', name: 'ป่า', color: [70, 122, 60], move: 1.5, def: 1.3 },
+      { id: 'hills', name: 'ภูเขา', color: [146, 130, 96], move: 2.2, def: 1.6 },
+      { id: 'desert', name: 'ทะเลทราย', color: [212, 188, 132], move: 1.2, def: 0.9 },
+    ],
+
+    city: { money: 6, capitalMoney: 14, food: 2 },
+
+    buildings: {
+      FARM: { name: 'ฟาร์ม', desc: 'ผลิตอาหาร', cost: { money: 120 }, time: 4, hp: 80, produce: { food: 6 } },
+      MINE: { name: 'เหมืองโลหะ', desc: 'สร้างบนแหล่งแร่ (จุดเพชรสีเทา)', cost: { money: 200 }, time: 6, hp: 100, produce: { metal: 4 }, deposit: 1 },
+      OILWELL: { name: 'บ่อน้ำมัน', desc: 'สร้างบนแหล่งน้ำมัน (หยดสีดำ)', cost: { money: 250, metal: 10 }, time: 6, hp: 100, produce: { oil: 3 }, deposit: 2 },
+      FACTORY: { name: 'โรงงาน', desc: 'เพิ่มรายได้', cost: { money: 400, metal: 20 }, time: 8, hp: 120, produce: { money: 12 } },
+      BARRACKS: { name: 'ค่ายทหาร', desc: 'ฝึกทหารราบ', cost: { money: 250 }, time: 6, hp: 120, upkeep: { money: 2 } },
+      ARMS: { name: 'โรงงานอาวุธ', desc: 'ผลิตรถถัง', cost: { money: 500, metal: 40 }, time: 10, hp: 150, upkeep: { money: 3 } },
+      AIRBASE: { name: 'ฐานโดรน', desc: 'ผลิตและปล่อยโดรน', cost: { money: 600, metal: 30 }, time: 10, hp: 150, upkeep: { money: 3 } },
+      SILO: { name: 'ฐานขีปนาวุธ', desc: 'ผลิตและยิงขีปนาวุธ', cost: { money: 900, metal: 60, oil: 20 }, time: 14, hp: 200, upkeep: { money: 4 } },
+      AA: {
+        name: 'ต่อต้านอากาศยาน', desc: 'ยิงสกัดโดรนและขีปนาวุธในรัศมี 7 ช่อง', cost: { money: 350, metal: 20 }, time: 6, hp: 120, upkeep: { money: 2 },
+        aa: { radius: 7, reload: 1.2, chance: { DRONE: 0.6, MISSILE: 0.3 } },
+      },
+    },
+
+    units: {
+      INFANTRY: { name: 'ทหารราบ', cost: { money: 100, food: 10 }, time: 3, from: 'BARRACKS', hp: 100, atk: 9, speed: 1.3, range: 1.4, upkeep: { money: 1, food: 1 } },
+      TANK: { name: 'รถถัง', cost: { money: 320, metal: 20, oil: 6 }, time: 6, from: 'ARMS', hp: 220, atk: 22, speed: 2.0, range: 1.7, upkeep: { money: 2, oil: 1 } },
+    },
+
+    weapons: {
+      DRONE: { name: 'โดรนพลีชีพ', cost: { money: 120, metal: 4, oil: 2 }, time: 2, from: 'AIRBASE', speed: 5, range: 30, dmg: 80, radius: 1.3 },
+      MISSILE: { name: 'ขีปนาวุธ', cost: { money: 450, metal: 15, oil: 8 }, time: 5, from: 'SILO', speed: 14, range: 80, dmg: 170, radius: 2.6 },
+    },
+
+    start: { money: 1500, food: 120, metal: 60, oil: 30 },
+
+    // ระดับความยาก: ปรับเฉพาะ AI
+    // units = ตัวคูณขนาดกองทัพ, warDay = วันแรกที่ AI จะบุกผู้เล่นได้, warMul = ต้องแข็งกว่าผู้เล่นกี่เท่าจึงจะบุก, income = ตัวคูณรายได้เงิน
+    difficulty: {
+      easy: { name: 'ง่าย', units: 0.5, warDay: 110, warMul: 1.6, income: 0.8 },
+      normal: { name: 'ปกติ', units: 1, warDay: 50, warMul: 1.1, income: 1 },
+      hard: { name: 'ยาก', units: 1.25, warDay: 25, warMul: 0.9, income: 1.2 },
+    },
+  };
+})();
+
+</script>
+  <script>
+// แกนกลาง: ตัวสุ่มแบบกำหนดผลได้ (seed), heap, การหาเส้นทาง A*, บันทึก/โหลด
+(function () {
+  'use strict';
+  const IH = (window.IH = window.IH || {});
+  IH.T = 16; // พิกเซลโลกต่อ 1 ช่อง
+  IH.STEP = 0.1; // วินาทีจำลองต่อ 1 สเต็ป
+  IH.DAY_STEPS = 10; // สเต็ปต่อ 1 วันในเกม
+
+  IH.makeRng = function (seed) {
+    let s = seed >>> 0 || 1;
+    return {
+      next() {
+        s = (s + 0x6d2b79f5) | 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      },
+      int(n) { return Math.floor(this.next() * n); },
+      range(a, b) { return a + this.next() * (b - a); },
+      pick(a) { return a[Math.floor(this.next() * a.length)]; },
+      getState() { return s; },
+      setState(v) { s = v | 0; },
+    };
+  };
+
+  IH.hashString = function (str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h || 1;
+  };
+
+  class Heap {
+    constructor() { this.k = []; this.v = []; }
+    get size() { return this.k.length; }
+    push(key, val) {
+      const k = this.k, v = this.v;
+      let i = k.length; k.push(key); v.push(val);
+      while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+      k[i] = key; v[i] = val;
+    }
+    pop() {
+      const k = this.k, v = this.v;
+      const top = v[0];
+      const lk = k.pop(), lv = v.pop();
+      const n = k.length;
+      if (n > 0) {
+        let i = 0;
+        for (;;) {
+          const l = 2 * i + 1; if (l >= n) break;
+          const r = l + 1; const m = r < n && k[r] < k[l] ? r : l;
+          if (k[m] >= lk) break;
+          k[i] = k[m]; v[i] = v[m]; i = m;
+        }
+        k[i] = lk; v[i] = lv;
+      }
+      return top;
+    }
+  }
+  IH.Heap = Heap;
+
+  const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+
+  // หาเส้นทางบนบกสำหรับประเทศ c (เข้าได้เฉพาะดินแดนตัวเอง ดินแดนว่าง และศัตรูที่อยู่ในสงคราม)
+  IH.findPath = function (game, c, from, to, maxNodes) {
+    const G = game.G, W = G.W, H = G.H, N = W * H;
+    if (from === to) return [];
+    if (!game.passable(c, to)) return null;
+    const TR = IH.CONTENT.terrains;
+    const gs = new Float32Array(N).fill(Infinity);
+    const came = new Int32Array(N).fill(-1);
+    const closed = new Uint8Array(N);
+    const tx = to % W, ty = (to / W) | 0;
+    const h = (t) => { const dx = Math.abs((t % W) - tx), dy = Math.abs(((t / W) | 0) - ty); return dx + dy - 0.5858 * Math.min(dx, dy); };
+    const heap = new Heap();
+    gs[from] = 0; heap.push(h(from), from);
+    let n = 0; const limit = maxNodes || N;
+    while (heap.size) {
+      const cur = heap.pop();
+      if (closed[cur]) continue;
+      if (cur === to) break;
+      closed[cur] = 1;
+      if (++n > limit) return null;
+      const cx = cur % W, cy = (cur / W) | 0;
+      for (const [dx, dy, m] of DIRS) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const nt = ny * W + nx;
+        if (closed[nt] || !game.passable(c, nt)) continue;
+        if (dx && dy && (!game.passable(c, cy * W + nx) || !game.passable(c, ny * W + cx))) continue;
+        const cost = gs[cur] + m * TR[G.terrain[nt]].move;
+        if (cost < gs[nt]) { gs[nt] = cost; came[nt] = cur; heap.push(cost + h(nt), nt); }
+      }
+    }
+    if (came[to] < 0) return null;
+    const path = [];
+    let t = to;
+    while (t !== from) { path.push(t); t = came[t]; if (t < 0) return null; }
+    path.reverse();
+    return path;
+  };
+
+  // บันทึก/โหลด: แปลง typed array เป็น JSON ได้
+  IH.serialize = function (G) {
+    return JSON.stringify(G, (k, v) => {
+      if (ArrayBuffer.isView(v)) {
+        const d = v instanceof Float32Array ? Array.from(v, (x) => Math.round(x * 1000) / 1000) : Array.from(v);
+        return { __t: v.constructor.name, d };
+      }
+      return v;
+    });
+  };
+  IH.deserialize = function (str) {
+    const TYPES = { Uint8Array, Int8Array, Int16Array, Int32Array, Float32Array };
+    return JSON.parse(str, (k, v) => (v && v.__t && TYPES[v.__t] ? TYPES[v.__t].from(v.d) : v));
+  };
+})();
+
+</script>
+  <script>
+// สร้างโลก: ภูมิประเทศจาก noise, แผ่นดินใหญ่, ประเทศ, เมือง, แหล่งทรัพยากร
+(function () {
+  'use strict';
+  const IH = window.IH, C = IH.CONTENT;
+  const COLORS = ['#e4572e', '#2e86de', '#f2c14e', '#3bb273', '#9b5de5', '#f15bb5', '#00b8a9', '#c0763a'];
+  const SYL = ['กา', 'รา', 'นอ', 'ดี', 'วิ', 'ซา', 'ตอ', 'มี', 'ลู', 'เค', 'บา', 'โร', 'ฟา', 'ทิ', 'ยา', 'ซู', 'เน', 'พอ', 'คา', 'ลิ', 'โม', 'สา', 'อู', 'เวีย', 'ดอร์', 'แมร์'];
+  const CSUF = ['เนีย', 'ทาน', 'แลนด์', 'สถาน', 'รัส', 'เรีย', 'วาเนีย'];
+  const TSUF = ['บุรี', 'ปุระ', 'วิลล์', 'พอร์ต', 'กราด', 'เบิร์ก', ''];
+
+  function makeName(rng, used, suffixes) {
+    for (let k = 0; k < 60; k++) {
+      let n = '';
+      const s = 1 + rng.int(2);
+      for (let i = 0; i < s; i++) n += rng.pick(SYL);
+      n += rng.pick(suffixes);
+      if (!used.has(n)) { used.add(n); return n; }
+    }
+    const n = 'ดินแดน' + used.size; used.add(n); return n;
+  }
+
+  IH.generateWorld = function (opts) {
+    const seed = opts.seed >>> 0, W = opts.w, H = opts.h, NC = opts.countries;
+    const rng = IH.makeRng(seed);
+    const N = W * H;
+
+    function layer(cell) {
+      const gw = Math.ceil(W / cell) + 2, gh = Math.ceil(H / cell) + 2;
+      const g = new Float32Array(gw * gh);
+      for (let i = 0; i < g.length; i++) g[i] = rng.next();
+      return (x, y) => {
+        const fx = x / cell, fy = y / cell, ix = Math.floor(fx), iy = Math.floor(fy);
+        const tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const a = g[iy * gw + ix], b = g[iy * gw + ix + 1], c = g[(iy + 1) * gw + ix], d = g[(iy + 1) * gw + ix + 1];
+        return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+      };
+    }
+    const L = [layer(28), layer(14), layer(7), layer(3.5)];
+    const M = [layer(22), layer(9)];
+    const elev = new Float32Array(N), moist = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      let e = L[0](x, y) * 0.5 + L[1](x, y) * 0.27 + L[2](x, y) * 0.15 + L[3](x, y) * 0.08;
+      const fx = Math.min(x, W - 1 - x) / (W * 0.2), fy = Math.min(y, H - 1 - y) / (H * 0.2);
+      const f = Math.min(1, fx) * Math.min(1, fy);
+      e = e * (0.45 + 0.55 * f) - (1 - f) * 0.25;
+      elev[i] = e;
+      moist[i] = M[0](x, y) * 0.65 + M[1](x, y) * 0.35;
+    }
+    const sorted = Float32Array.from(elev).sort();
+    const sea = sorted[Math.floor(N * 0.42)];
+    const landE = [];
+    for (let i = 0; i < N; i++) if (elev[i] > sea) landE.push(elev[i]);
+    landE.sort((a, b) => a - b);
+    const hill = landE[Math.floor(landE.length * 0.86)];
+    const terrain = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (elev[i] <= sea) terrain[i] = 0;
+      else if (elev[i] > hill) terrain[i] = 3;
+      else terrain[i] = moist[i] < 0.4 ? 4 : moist[i] > 0.58 ? 2 : 1;
+    }
+
+    // หาเกาะ/แผ่นดิน แล้วลบเกาะเล็กมาก
+    const comp = new Int32Array(N).fill(-1);
+    const sizes = [];
+    const stack = [];
+    for (let i = 0; i < N; i++) {
+      if (!terrain[i] || comp[i] >= 0) continue;
+      const id = sizes.length; let cnt = 0;
+      comp[i] = id; stack.push(i);
+      while (stack.length) {
+        const t = stack.pop(); cnt++;
+        const x = t % W, y = (t / W) | 0;
+        const nb = [x > 0 ? t - 1 : -1, x < W - 1 ? t + 1 : -1, y > 0 ? t - W : -1, y < H - 1 ? t + W : -1];
+        for (const n of nb) if (n >= 0 && terrain[n] && comp[n] < 0) { comp[n] = id; stack.push(n); }
+      }
+      sizes.push(cnt);
+    }
+    let main = 0;
+    for (let i = 1; i < sizes.length; i++) if (sizes[i] > sizes[main]) main = i;
+    for (let i = 0; i < N; i++) if (terrain[i] && sizes[comp[i]] < 20) terrain[i] = 0;
+
+    // เมืองหลวง: กระจายให้ห่างกันมากที่สุด
+    const cands = [];
+    for (let i = 0; i < N; i++) if (terrain[i] && comp[i] === main && terrain[i] !== 3) cands.push(i);
+    const d2 = (a, b) => { const dx = (a % W) - (b % W), dy = ((a / W) | 0) - ((b / W) | 0); return dx * dx + dy * dy; };
+    const caps = [rng.pick(cands)];
+    while (caps.length < NC) {
+      let best = -1, bd = -1;
+      for (let k = 0; k < 500; k++) {
+        const t = rng.pick(cands);
+        let md = Infinity;
+        for (const c of caps) md = Math.min(md, d2(t, c));
+        if (md > bd) { bd = md; best = t; }
+      }
+      caps.push(best);
+    }
+
+    // แบ่งดินแดนด้วย Dijkstra หลายจุดเริ่ม
+    const owner = new Int8Array(N).fill(-1);
+    const dist = new Float32Array(N).fill(Infinity);
+    const heap = new IH.Heap();
+    caps.forEach((t, c) => { dist[t] = 0; heap.push(0, t * 16 + c); });
+    while (heap.size) {
+      const v = heap.pop(), t = v >> 4, c = v & 15;
+      if (owner[t] >= 0) continue;
+      owner[t] = c;
+      const x = t % W, y = (t / W) | 0;
+      const nb = [x > 0 ? t - 1 : -1, x < W - 1 ? t + 1 : -1, y > 0 ? t - W : -1, y < H - 1 ? t + W : -1];
+      for (const n of nb) {
+        if (n < 0 || !terrain[n] || comp[n] !== main || owner[n] >= 0) continue;
+        const nd = dist[t] + C.terrains[terrain[n]].move + rng.next() * 0.8;
+        if (nd < dist[n]) { dist[n] = nd; heap.push(nd, n * 16 + c); }
+      }
+    }
+
+    // เมือง
+    const usedNames = new Set();
+    const cityAt = new Int16Array(N).fill(-1);
+    const cities = [];
+    const own = Array.from({ length: NC }, () => []);
+    for (let i = 0; i < N; i++) if (owner[i] >= 0) own[owner[i]].push(i);
+    for (let c = 0; c < NC; c++) {
+      const chosen = [caps[c]];
+      cityAt[caps[c]] = cities.length;
+      cities.push({ id: cities.length, tile: caps[c], name: makeName(rng, usedNames, TSUF), capital: true, hp: 100 });
+      const extra = Math.max(2, Math.min(6, Math.round(own[c].length / 170)));
+      for (let e = 0; e < extra; e++) {
+        let best = -1, bd = 36;
+        for (let k = 0; k < 300; k++) {
+          const t = rng.pick(own[c]);
+          if (terrain[t] === 3) continue;
+          let md = Infinity;
+          for (const s of chosen) md = Math.min(md, d2(t, s));
+          if (md > bd) { bd = md; best = t; }
+        }
+        if (best < 0) break;
+        chosen.push(best);
+        cityAt[best] = cities.length;
+        cities.push({ id: cities.length, tile: best, name: makeName(rng, usedNames, TSUF), capital: false, hp: 100 });
+      }
+    }
+
+    // แหล่งทรัพยากร 1 = โลหะ, 2 = น้ำมัน
+    const deposit = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (!terrain[i] || cityAt[i] >= 0) continue;
+      const r = rng.next();
+      if (terrain[i] === 3 && r < 0.14) deposit[i] = 1;
+      else if (terrain[i] === 4 && r < 0.09) deposit[i] = 2;
+      else if ((terrain[i] === 1 || terrain[i] === 2) && r < 0.012) deposit[i] = 1;
+      else if (terrain[i] === 1 && r > 0.988) deposit[i] = 2;
+    }
+    for (let c = 0; c < NC; c++) {
+      for (const kind of [1, 2]) {
+        let has = 0;
+        for (const t of own[c]) if (deposit[t] === kind) has++;
+        for (let k = has; k < 2; k++) {
+          for (let tries = 0; tries < 50; tries++) {
+            const t = rng.pick(own[c]);
+            if (cityAt[t] < 0 && !deposit[t]) { deposit[t] = kind; break; }
+          }
+        }
+      }
+    }
+
+    const countries = caps.map((t, c) => ({
+      id: c, name: makeName(rng, usedNames, CSUF), color: COLORS[c % COLORS.length], capital: t,
+      ai: c !== opts.player || !!opts.allAi, alive: true,
+      res: Object.assign({}, C.start), income: { money: 0, food: 0, metal: 0, oil: 0 },
+      stock: { DRONE: 0, MISSILE: 0 }, queue: [], shortage: {},
+    }));
+
+    return {
+      version: 1, seed, W, H, N: NC, player: opts.player, difficulty: opts.difficulty || 'normal',
+      terrain, elev, deposit, owner, cityAt, bldAt: new Int32Array(N).fill(-1),
+      countries, cities, buildings: {}, units: [], projectiles: [],
+      war: new Uint8Array(NC * NC), truce: new Int32Array(NC * NC), warStart: new Int32Array(NC * NC),
+      pending: [], nextId: 1, step: 0, day: 0, over: null,
+      rngState: (rng.getState() ^ 0x5bd1e995) | 0,
+    };
+  };
+})();
+
+</script>
+  <script>
+// ระบบจำลองเกม: ทุกการกระทำเป็น "คำสั่ง" (issue -> exec) ผู้เล่นและ AI ใช้ชุดเดียวกัน
+(function () {
+  'use strict';
+  const IH = window.IH, C = IH.CONTENT, STEP = IH.STEP;
+  const BL = C.buildings, UN = C.units, WP = C.weapons, TR = C.terrains;
+  const RES = ['money', 'food', 'metal', 'oil'];
+  const N4 = (G, t) => {
+    const x = t % G.W, y = (t / G.W) | 0, r = [];
+    if (x > 0) r.push(t - 1); if (x < G.W - 1) r.push(t + 1);
+    if (y > 0) r.push(t - G.W); if (y < G.H - 1) r.push(t + G.W);
+    return r;
+  };
+
+  class Game {
+    constructor(G) {
+      this.G = G;
+      this.rng = IH.makeRng(1);
+      this.rng.setState(G.rngState);
+      this.queue = [];
+      this.h = {};
+      this.over = G.over || null;
+      this.terrDirty = false;
+      this.refreshCaches();
+    }
+
+    // ---------- events ----------
+    on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }
+    emit(n, d) { const a = this.h[n]; if (a) for (const f of a) f(d); }
+    notify(c, text, kind) { this.emit('notify', { c, text, kind: kind || 'info' }); }
+
+    // ---------- helpers ----------
+    get player() { return this.G.player; }
+    cname(c) { return c >= 0 ? this.G.countries[c].name : 'ดินแดนว่าง'; }
+    atWar(a, b) { return a >= 0 && b >= 0 && a !== b && this.G.war[a * this.G.N + b] === 1; }
+    passable(c, t) {
+      const G = this.G;
+      if (G.terrain[t] === 0) return false;
+      const o = G.owner[t];
+      return o < 0 || o === c || this.atWar(c, o);
+    }
+    tileOf(x, y) {
+      const G = this.G;
+      const tx = Math.max(0, Math.min(G.W - 1, Math.floor(x))), ty = Math.max(0, Math.min(G.H - 1, Math.floor(y)));
+      return ty * G.W + tx;
+    }
+    cx(t) { return (t % this.G.W) + 0.5; }
+    cy(t) { return ((t / this.G.W) | 0) + 0.5; }
+    canAfford(c, cost) { const r = this.G.countries[c].res; for (const k in cost) if ((r[k] || 0) < cost[k]) return false; return true; }
+    pay(c, cost) { const r = this.G.countries[c].res; for (const k in cost) r[k] -= cost[k]; }
+    buildingsOf(c, type, complete) {
+      const out = [];
+      for (const id in this.G.buildings) {
+        const b = this.G.buildings[id];
+        if (b.owner === c && (!type || b.type === type) && (!complete || b.progress >= 1)) out.push(b);
+      }
+      return out;
+    }
+    unitsOf(c) { return this.G.units.filter((u) => u.owner === c && u.hp > 0); }
+    warDays(a, b) { return this.G.day - this.G.warStart[a * this.G.N + b]; }
+
+    // ---------- setup ----------
+    addBuilding(c, type, t, complete) {
+      const G = this.G;
+      const b = { id: G.nextId++, type, tile: t, owner: c, hp: BL[type].hp, progress: complete ? 1 : 0, cd: 0 };
+      G.buildings[b.id] = b; G.bldAt[t] = b.id;
+      return b;
+    }
+    spawnUnit(c, type, x, y) {
+      const u = { id: this.G.nextId++, type, owner: c, x, y, hp: UN[type].hp, path: null, dir: 0, capT: 0, capTile: -1, eng: false };
+      this.G.units.push(u);
+      return u;
+    }
+    spotsNear(c, center, type) {
+      const G = this.G, out = [];
+      const cx = center % G.W, cy = (center / G.W) | 0;
+      for (let r = 1; r < 10 && out.length < 12; r++) {
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= G.W || y >= G.H) continue;
+          const t = y * G.W + x;
+          if (this.canBuild(c, type, t, true).ok) out.push(t);
+        }
+      }
+      return out;
+    }
+    setupStart() {
+      const G = this.G;
+      for (const co of G.countries) {
+        const f = this.spotsNear(co.id, co.capital, 'FARM');
+        if (f.length) this.addBuilding(co.id, 'FARM', f[0], true);
+        const b = this.spotsNear(co.id, co.capital, 'BARRACKS');
+        if (b.length) this.addBuilding(co.id, 'BARRACKS', b[0], true);
+        for (let i = 0; i < 4; i++) this.spawnUnit(co.id, 'INFANTRY', this.cx(co.capital) + this.rng.range(-0.8, 0.8), this.cy(co.capital) + this.rng.range(-0.8, 0.8));
+      }
+      this.refreshCaches();
+      G.rngState = this.rng.getState();
+    }
+
+    canBuild(c, type, t, ignoreCost) {
+      const G = this.G, d = BL[type];
+      if (!d) return { ok: false, why: 'ไม่รู้จักอาคารนี้' };
+      if (t < 0 || t >= G.W * G.H) return { ok: false, why: 'นอกแผนที่' };
+      if (G.terrain[t] === 0) return { ok: false, why: 'สร้างบนน้ำไม่ได้' };
+      if (G.owner[t] !== c) return { ok: false, why: 'ต้องสร้างในดินแดนของเรา' };
+      if (G.bldAt[t] >= 0) return { ok: false, why: 'มีอาคารอยู่แล้ว' };
+      if (G.cityAt[t] >= 0) return { ok: false, why: 'สร้างทับเมืองไม่ได้' };
+      if (d.deposit) {
+        if (G.deposit[t] !== d.deposit) return { ok: false, why: d.deposit === 1 ? 'ต้องสร้างบนแหล่งแร่โลหะ' : 'ต้องสร้างบนแหล่งน้ำมัน' };
+      } else if (G.deposit[t]) return { ok: false, why: 'ช่องนี้เป็นแหล่งทรัพยากร เก็บไว้สร้างเหมือง/บ่อน้ำมัน' };
+      if (!ignoreCost && !this.canAfford(c, d.cost)) return { ok: false, why: 'ทรัพยากรไม่พอ' };
+      return { ok: true };
+    }
+
+    // ---------- commands ----------
+    issue(c, type, args) { this.queue.push({ c, type, args: args || {} }); }
+    flush() { const q = this.queue; this.queue = []; for (const cmd of q) this.exec(cmd); this.G.rngState = this.rng.getState(); }
+    exec(cmd) {
+      const co = this.G.countries[cmd.c];
+      if (!co || !co.alive) return;
+      const fn = this['cmd_' + cmd.type];
+      if (!fn) return;
+      const r = fn.call(this, cmd.c, cmd.args) || { ok: true };
+      if (!r.ok && cmd.c === this.player) this.notify(cmd.c, r.why, 'bad');
+      this.emit('command', { cmd, result: r });
+      return r;
+    }
+
+    cmd_build(c, { type, tile }) {
+      const r = this.canBuild(c, type, tile);
+      if (!r.ok) return r;
+      this.pay(c, BL[type].cost);
+      this.addBuilding(c, type, tile, false);
+      return { ok: true };
+    }
+    cmd_demolish(c, { tile }) {
+      const G = this.G, id = G.bldAt[tile];
+      const b = G.buildings[id];
+      if (!b || b.owner !== c) return { ok: false, why: 'ไม่มีอาคารของเราที่นี่' };
+      const cost = BL[b.type].cost;
+      for (const k in cost) G.countries[c].res[k] += Math.floor(cost[k] * 0.3);
+      delete G.buildings[id]; G.bldAt[tile] = -1;
+      return { ok: true };
+    }
+    cmd_train(c, { type }) {
+      const d = UN[type] || WP[type];
+      if (!d) return { ok: false, why: 'ไม่รู้จักหน่วยนี้' };
+      const co = this.G.countries[c];
+      if (!this.buildingsOf(c, d.from, true).length) return { ok: false, why: 'ต้องมี' + BL[d.from].name + 'ก่อน' };
+      if (co.queue.length >= 30) return { ok: false, why: 'คิวผลิตเต็ม' };
+      if (!this.canAfford(c, d.cost)) return { ok: false, why: 'ทรัพยากรไม่พอ' };
+      this.pay(c, d.cost);
+      co.queue.push({ type, t: d.time });
+      return { ok: true };
+    }
+    spreadOffsets() {
+      if (this._offs) return this._offs;
+      const o = [];
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) o.push([dx, dy, dx * dx + dy * dy]);
+      o.sort((a, b) => a[2] - b[2]);
+      return (this._offs = o);
+    }
+    cmd_move(c, { ids, tile }) {
+      const G = this.G;
+      if (!(tile >= 0 && tile < G.W * G.H)) return { ok: false, why: 'นอกแผนที่' };
+      const set = new Set(ids);
+      const us = G.units.filter((u) => u.owner === c && u.hp > 0 && set.has(u.id));
+      if (!us.length) return { ok: false, why: 'ยังไม่ได้เลือกหน่วย' };
+      if (!this.passable(c, tile)) return { ok: false, why: G.terrain[tile] === 0 ? 'เดินบนน้ำไม่ได้' : 'ต้องประกาศสงครามกับ ' + this.cname(G.owner[tile]) + ' ก่อนจึงจะบุกได้' };
+      const offs = this.spreadOffsets();
+      const tx = tile % G.W, ty = (tile / G.W) | 0;
+      let fails = 0, k = 0;
+      for (const u of us) {
+        let dest = tile;
+        for (let tries = 0; tries < offs.length; tries++, k++) {
+          const [dx, dy] = offs[k % offs.length];
+          const x = tx + dx, y = ty + dy;
+          if (x < 0 || y < 0 || x >= G.W || y >= G.H) continue;
+          const t = y * G.W + x;
+          if (this.passable(c, t)) { dest = t; k++; break; }
+        }
+        const from = this.tileOf(u.x, u.y);
+        let p = IH.findPath(this, c, from, dest);
+        if (!p && dest !== tile) p = IH.findPath(this, c, from, tile);
+        if (p) u.path = p.length ? p : null; else fails++;
+      }
+      if (fails === us.length) return { ok: false, why: 'ไปไม่ถึงจุดหมาย (ทางถูกปิดหรืออยู่คนละเกาะ)' };
+      if (fails && c === this.player) this.notify(c, fails + ' หน่วยหาทางไปไม่ได้', 'bad');
+      return { ok: true };
+    }
+    cmd_stop(c, { ids }) {
+      const set = new Set(ids);
+      for (const u of this.G.units) if (u.owner === c && set.has(u.id)) u.path = null;
+      return { ok: true };
+    }
+    cmd_launch(c, { kind, tile }) {
+      const G = this.G, d = WP[kind], co = G.countries[c];
+      if (!d) return { ok: false, why: 'ไม่รู้จักอาวุธนี้' };
+      if (!(tile >= 0 && tile < G.W * G.H)) return { ok: false, why: 'นอกแผนที่' };
+      if (co.stock[kind] <= 0) return { ok: false, why: 'ไม่มี' + d.name + 'ในคลัง' };
+      const o = G.owner[tile];
+      if (!this.atWar(c, o)) return { ok: false, why: 'ยิงได้เฉพาะดินแดนของประเทศที่อยู่ในสงครามกับเรา' };
+      const tx = this.cx(tile), ty = this.cy(tile);
+      let base = null, bd = Infinity;
+      for (const b of this.buildingsOf(c, d.from, true)) {
+        const dd = Math.hypot(this.cx(b.tile) - tx, this.cy(b.tile) - ty);
+        if (dd <= d.range && dd < bd) { bd = dd; base = b; }
+      }
+      if (!base) return { ok: false, why: 'เป้าหมายอยู่นอกระยะของ' + BL[d.from].name + ' (' + d.range + ' ช่อง)' };
+      co.stock[kind]--;
+      const p = { id: G.nextId++, kind, owner: c, x0: this.cx(base.tile), y0: this.cy(base.tile), x: this.cx(base.tile), y: this.cy(base.tile), tx, ty, tested: [] };
+      G.projectiles.push(p);
+      this.emit('fx', { type: 'launch', x: p.x, y: p.y, kind });
+      if (o === this.player) this.notify(o, this.cname(c) + ' ยิง' + d.name + 'เข้าหาเรา!', 'war');
+      return { ok: true };
+    }
+    cmd_war(c, { target }) {
+      const G = this.G, t = target;
+      if (!(t >= 0 && t < G.N) || t === c || !G.countries[t].alive) return { ok: false, why: 'เป้าหมายไม่ถูกต้อง' };
+      if (this.atWar(c, t)) return { ok: false, why: 'อยู่ในสงครามอยู่แล้ว' };
+      const until = G.truce[c * G.N + t];
+      if (until > G.day) return { ok: false, why: 'ยังอยู่ในสัญญาสงบศึกถึงวันที่ ' + until };
+      G.war[c * G.N + t] = G.war[t * G.N + c] = 1;
+      G.warStart[c * G.N + t] = G.warStart[t * G.N + c] = G.day;
+      this.notify(-1, '⚔️ ' + this.cname(c) + ' ประกาศสงครามกับ ' + this.cname(t), c === this.player || t === this.player ? 'war' : 'info');
+      this.emit('territory');
+      return { ok: true };
+    }
+    cmd_peace(c, { target }) {
+      const G = this.G, t = target;
+      if (!this.atWar(c, t)) return { ok: false, why: 'ไม่ได้อยู่ในสงครามกับประเทศนี้' };
+      if (G.countries[t].ai) {
+        if (IH.aiAcceptPeace(this, t, c)) { this.makePeace(c, t); return { ok: true }; }
+        if (c === this.player) this.notify(c, this.cname(t) + ' ปฏิเสธการเจรจาสันติภาพ', 'bad');
+        return { ok: true };
+      }
+      if (G.pending.some((r) => r.from === c && r.to === t)) return { ok: true };
+      const req = { id: G.nextId++, kind: 'peace', from: c, to: t, expires: G.day + 15 };
+      G.pending.push(req);
+      this.emit('request', req);
+      return { ok: true };
+    }
+    cmd_answer(c, { id, yes }) {
+      const G = this.G;
+      const r = G.pending.find((q) => q.id === id && q.to === c);
+      if (!r) return { ok: false, why: 'คำขอนี้หมดอายุแล้ว' };
+      G.pending = G.pending.filter((q) => q !== r);
+      if (yes && this.atWar(r.from, r.to)) this.makePeace(r.from, r.to);
+      else if (r.from === this.player) this.notify(r.from, this.cname(c) + ' ปฏิเสธการเจรจาสันติภาพ', 'bad');
+      return { ok: true };
+    }
+    makePeace(a, b) {
+      const G = this.G, N = G.N;
+      G.war[a * N + b] = G.war[b * N + a] = 0;
+      G.truce[a * N + b] = G.truce[b * N + a] = G.day + 30;
+      G.pending = G.pending.filter((r) => !((r.from === a && r.to === b) || (r.from === b && r.to === a)));
+      // ถอนทหารที่อยู่ในดินแดนของอีกฝ่ายกลับเมืองหลวง
+      for (const u of G.units) {
+        const o = G.owner[this.tileOf(u.x, u.y)];
+        if ((u.owner === a && o === b) || (u.owner === b && o === a)) {
+          const cap = G.countries[u.owner].capital;
+          u.x = this.cx(cap) + this.rng.range(-0.8, 0.8); u.y = this.cy(cap) + this.rng.range(-0.8, 0.8); u.path = null;
+        }
+      }
+      for (const u of G.units) if (u.path && u.path.some((t) => !this.passable(u.owner, t))) u.path = null;
+      G.projectiles = G.projectiles.filter((p) => !((p.owner === a && G.owner[this.tileOf(p.tx, p.ty)] === b) || (p.owner === b && G.owner[this.tileOf(p.tx, p.ty)] === a)));
+      this.notify(-1, '🕊️ ' + this.cname(a) + ' และ ' + this.cname(b) + ' ลงนามสันติภาพ (สงบศึก 30 วัน)', a === this.player || b === this.player ? 'good' : 'info');
+      this.emit('territory');
+    }
+
+    // ---------- simulation ----------
+    step() {
+      if (this.over) return;
+      const q = this.queue; this.queue = [];
+      for (const cmd of q) this.exec(cmd);
+      this.stepBuildings();
+      this.stepUnits();
+      this.stepProjectiles();
+      const G = this.G;
+      G.step++;
+      if (G.step % IH.DAY_STEPS === 0) this.dayTick();
+      if (this.terrDirty) { this.terrDirty = false; this.emit('territory'); }
+      G.rngState = this.rng.getState();
+    }
+
+    stepBuildings() {
+      const G = this.G;
+      for (const id in G.buildings) {
+        const b = G.buildings[id];
+        if (b.cd > 0) b.cd -= STEP;
+        if (b.progress < 1) {
+          b.progress += STEP / BL[b.type].time;
+          if (b.progress >= 1) {
+            b.progress = 1;
+            if (b.owner === this.player) this.notify(b.owner, 'สร้าง' + BL[b.type].name + 'เสร็จแล้ว', 'good');
+          }
+        }
+      }
+    }
+
+    stepUnits() {
+      const G = this.G, units = G.units, CELL = 4;
+      const grid = new Map();
+      for (const u of units) {
+        if (u.hp <= 0) continue;
+        const key = ((u.x / CELL) | 0) + ((u.y / CELL) | 0) * 1024;
+        let a = grid.get(key); if (!a) grid.set(key, (a = [])); a.push(u);
+      }
+      const near = (x, y, r, fn) => {
+        const x0 = ((x - r) / CELL) | 0, x1 = ((x + r) / CELL) | 0, y0 = ((y - r) / CELL) | 0, y1 = ((y + r) / CELL) | 0;
+        for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+          const a = grid.get(gx + gy * 1024);
+          if (a) for (const v of a) fn(v);
+        }
+      };
+      for (const u of units) {
+        if (u.hp <= 0) continue;
+        const d = UN[u.type];
+        // ต่อสู้
+        let best = null, bd = d.range * d.range;
+        near(u.x, u.y, d.range, (v) => {
+          if (v.hp > 0 && this.atWar(u.owner, v.owner)) {
+            const dd = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
+            if (dd < bd) { bd = dd; best = v; }
+          }
+        });
+        u.eng = !!best;
+        if (best) {
+          u.fx = best.x; u.fy = best.y;
+          const t = this.tileOf(best.x, best.y);
+          let defm = TR[G.terrain[t]].def;
+          if (G.cityAt[t] >= 0 && G.owner[t] === best.owner) defm *= 1.5;
+          best.hp -= (d.atk * STEP * (0.8 + this.rng.next() * 0.4)) / defm;
+          continue;
+        }
+        // เดิน
+        if (u.path && u.path.length) {
+          const n = u.path[0];
+          if (!this.passable(u.owner, n)) u.path = null;
+          else {
+            const nx = this.cx(n), ny = this.cy(n);
+            const cur = this.tileOf(u.x, u.y);
+            const sp = (d.speed / TR[G.terrain[cur]].move) * STEP;
+            const dx = nx - u.x, dy = ny - u.y, dist = Math.hypot(dx, dy);
+            if (dist <= sp) { u.x = nx; u.y = ny; u.path.shift(); if (!u.path.length) u.path = null; }
+            else { u.x += (dx / dist) * sp; u.y += (dy / dist) * sp; }
+            u.dir = Math.atan2(dy, dx);
+          }
+        }
+        // ยึดดินแดน
+        const t = this.tileOf(u.x, u.y), o = G.owner[t];
+        if (this.atWar(u.owner, o)) {
+          if (u.capTile !== t) { u.capTile = t; u.capT = 0; }
+          let contested = false;
+          near(u.x, u.y, 2.2, (v) => {
+            if (!contested && v.hp > 0 && this.atWar(u.owner, v.owner) && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 < 4.84) contested = true;
+          });
+          if (!contested) {
+            u.capT += STEP;
+            const need = G.cityAt[t] >= 0 ? (G.cities[G.cityAt[t]].capital ? 6 : 2.5) : 0.3;
+            if (u.capT >= need) {
+              u.capT = 0;
+              this.captureTile(t, u.owner);
+              if (G.countries[u.owner].alive) {
+                const x = t % G.W, y = (t / G.W) | 0;
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                  const xx = x + dx, yy = y + dy;
+                  if (xx < 0 || yy < 0 || xx >= G.W || yy >= G.H) continue;
+                  const nt = yy * G.W + xx;
+                  if (G.terrain[nt] && G.cityAt[nt] < 0 && this.atWar(u.owner, G.owner[nt])) this.captureTile(nt, u.owner);
+                }
+              }
+            }
+          }
+        } else u.capTile = -1;
+      }
+      let dead = false;
+      for (const u of units) if (u.hp <= 0) {
+        dead = true;
+        this.emit('fx', { type: 'death', x: u.x, y: u.y, unit: u.type });
+      }
+      if (dead) G.units = units.filter((u) => u.hp > 0);
+    }
+
+    stepProjectiles() {
+      const G = this.G;
+      if (!G.projectiles.length) return;
+      const aas = Object.values(G.buildings).filter((b) => b.type === 'AA' && b.progress >= 1);
+      const A = BL.AA.aa;
+      for (const p of G.projectiles) {
+        if (p.dead) continue;
+        const d = WP[p.kind];
+        for (const b of aas) {
+          if (b.cd > 0 || !this.atWar(b.owner, p.owner) || p.tested.includes(b.id)) continue;
+          const bx = this.cx(b.tile), by = this.cy(b.tile);
+          if ((bx - p.x) ** 2 + (by - p.y) ** 2 > A.radius * A.radius) continue;
+          b.cd = A.reload; p.tested.push(b.id);
+          this.emit('fx', { type: 'aa_fire', x0: bx, y0: by, x1: p.x, y1: p.y });
+          if (this.rng.next() < A.chance[p.kind] * Math.max(0.3, b.hp / BL.AA.hp)) {
+            p.dead = true;
+            this.emit('fx', { type: 'intercept', x: p.x, y: p.y });
+            if (b.owner === this.player) this.notify(b.owner, 'สกัด' + d.name + 'ของ ' + this.cname(p.owner) + ' ได้', 'good');
+            else if (p.owner === this.player) this.notify(p.owner, d.name + 'ของเราถูกสกัด', 'bad');
+            break;
+          }
+        }
+        if (p.dead) continue;
+        const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy), s = d.speed * STEP;
+        if (dist <= s) { p.x = p.tx; p.y = p.ty; p.dead = true; this.explode(p); }
+        else { p.x += (dx / dist) * s; p.y += (dy / dist) * s; }
+      }
+      G.projectiles = G.projectiles.filter((p) => !p.dead);
+    }
+
+    explode(p) {
+      const G = this.G, d = WP[p.kind], r = d.radius;
+      this.emit('fx', { type: 'blast', x: p.x, y: p.y, r, kind: p.kind });
+      for (const u of G.units) {
+        if (u.owner === p.owner || u.hp <= 0) continue;
+        const dd = Math.hypot(u.x - p.x, u.y - p.y);
+        if (dd <= r) u.hp -= d.dmg * (1 - (0.5 * dd) / r);
+      }
+      const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r), y0 = Math.floor(p.y - r), y1 = Math.floor(p.y + r);
+      for (let y = Math.max(0, y0); y <= Math.min(G.H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(G.W - 1, x1); x++) {
+        const t = y * G.W + x;
+        const dd = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+        if (dd > r) continue;
+        const f = 1 - (0.5 * dd) / r;
+        const b = G.buildings[G.bldAt[t]];
+        if (b && b.owner !== p.owner) {
+          b.hp -= d.dmg * 0.8 * f;
+          if (b.hp <= 0) this.destroyBuilding(b, p.owner);
+        }
+        const ci = G.cityAt[t];
+        if (ci >= 0 && G.owner[t] !== p.owner) G.cities[ci].hp = Math.max(20, G.cities[ci].hp - d.dmg * 0.25 * f);
+      }
+    }
+
+    destroyBuilding(b, by) {
+      const G = this.G;
+      delete G.buildings[b.id];
+      G.bldAt[b.tile] = -1;
+      this.emit('fx', { type: 'destroyed', x: this.cx(b.tile), y: this.cy(b.tile) });
+      const nm = BL[b.type].name;
+      if (b.owner === this.player) this.notify(b.owner, nm + 'ของเราถูกทำลายโดย ' + this.cname(by), 'bad');
+      else if (by === this.player) this.notify(by, 'ทำลาย' + nm + 'ของ ' + this.cname(b.owner) + ' สำเร็จ', 'good');
+    }
+
+    captureTile(t, c) {
+      const G = this.G, prev = G.owner[t];
+      if (prev === c) return;
+      G.owner[t] = c;
+      this.terrDirty = true;
+      const b = G.buildings[G.bldAt[t]];
+      if (b) b.owner = c;
+      const ci = G.cityAt[t];
+      if (ci >= 0) {
+        const city = G.cities[ci];
+        this.notify(-1, '🏙️ ' + this.cname(c) + ' ยึดเมือง ' + city.name + ' จาก ' + this.cname(prev), c === this.player ? 'good' : prev === this.player ? 'bad' : 'info');
+        if (prev >= 0 && G.countries[prev].capital === t) this.capitulate(prev, c);
+      }
+    }
+
+    capitulate(x, by) {
+      const G = this.G, co = G.countries[x], N = G.N;
+      const cap = co.capital;
+      co.alive = false; co.capital = -1; co.queue = [];
+      if (G.cityAt[cap] >= 0) G.cities[G.cityAt[cap]].capital = false;
+      for (let t = 0; t < G.W * G.H; t++) if (G.owner[t] === x) G.owner[t] = by;
+      for (const id in G.buildings) if (G.buildings[id].owner === x) G.buildings[id].owner = by;
+      for (const u of G.units) if (u.owner === x) u.hp = 0;
+      for (const p of G.projectiles) if (p.owner === x) p.dead = true;
+      for (let i = 0; i < N; i++) G.war[x * N + i] = G.war[i * N + x] = 0;
+      G.pending = G.pending.filter((r) => r.from !== x && r.to !== x);
+      this.terrDirty = true;
+      this.notify(-1, '🏳️ ' + co.name + ' ยอมแพ้! ดินแดนทั้งหมดตกเป็นของ ' + this.cname(by), by === this.player ? 'good' : x === this.player ? 'bad' : 'war');
+      this.checkOver();
+    }
+
+    checkOver() {
+      if (this.over) return;
+      const G = this.G;
+      const alive = G.countries.filter((c) => c.alive);
+      const p = G.player;
+      if (p >= 0 && !G.countries[p].alive && !G.countries[p].ai) this.over = 'lose';
+      else if (alive.length === 1) this.over = alive[0].id === p && !G.countries[p].ai ? 'win' : 'end';
+      if (this.over) {
+        G.over = this.over;
+        this.emit('gameover', { result: this.over, winner: alive.length === 1 ? alive[0].id : -1 });
+      }
+    }
+
+    // ---------- daily ----------
+    dayTick() {
+      const G = this.G;
+      G.day++;
+      this.refreshCaches();
+      for (const co of G.countries) if (co.alive) { this.economy(co); this.production(co); }
+      for (const u of G.units) {
+        const co = G.countries[u.owner], d = UN[u.type];
+        let short = false;
+        for (const k in d.upkeep) if (co.shortage[k]) short = true;
+        if (short) u.hp -= 4;
+        else if (!u.eng && G.owner[this.tileOf(u.x, u.y)] === u.owner) u.hp = Math.min(d.hp, u.hp + 3);
+      }
+      for (const c of G.cities) c.hp = Math.min(100, c.hp + 2);
+      for (const id in G.buildings) { const b = G.buildings[id]; b.hp = Math.min(BL[b.type].hp, b.hp + 1); }
+      if (G.day % 2 === 0) this.resolvePockets();
+      G.pending = G.pending.filter((r) => r.expires > G.day);
+      for (const co of G.countries) if (co.alive && co.ai && (G.day + co.id) % 2 === 0) IH.aiThink(this, co.id);
+      this.checkOver();
+    }
+
+    economy(co) {
+      const G = this.G, c = co.id;
+      const inc = { money: 0, food: 0, metal: 0, oil: 0 };
+      for (const city of G.cities) {
+        if (G.owner[city.tile] !== c) continue;
+        inc.money += (city.capital ? C.city.capitalMoney : C.city.money) * (city.hp / 100);
+        inc.food += C.city.food;
+      }
+      for (const id in G.buildings) {
+        const b = G.buildings[id];
+        if (b.owner !== c) continue;
+        const d = BL[b.type];
+        if (b.progress >= 1 && d.produce) for (const k in d.produce) inc[k] += d.produce[k] * Math.max(0.25, b.hp / d.hp);
+        if (d.upkeep) for (const k in d.upkeep) inc[k] -= d.upkeep[k];
+      }
+      for (const u of G.units) if (u.owner === c) { const up = UN[u.type].upkeep; for (const k in up) inc[k] -= up[k]; }
+      if (co.ai && inc.money > 0 && !G.countries[G.player].ai) inc.money *= (C.difficulty[G.difficulty] || C.difficulty.normal).income;
+      const was = co.shortage || {};
+      co.shortage = {};
+      for (const k of RES) {
+        co.res[k] += inc[k];
+        if (co.res[k] < 0) {
+          co.res[k] = 0; co.shortage[k] = true;
+          if (c === this.player && !was[k]) this.notify(c, 'ขาดแคลน' + C.resources[k].name + '! ทหารที่ใช้' + C.resources[k].name + 'จะอ่อนแรงลง', 'bad');
+        }
+      }
+      co.income = inc;
+    }
+
+    production(co) {
+      const slots = {};
+      for (const b of this.buildingsOf(co.id, null, true)) slots[b.type] = (slots[b.type] || 0) + 1;
+      for (const item of co.queue) {
+        const d = UN[item.type] || WP[item.type];
+        if (!(slots[d.from] > 0)) continue;
+        slots[d.from]--;
+        item.t--;
+        if (item.t > 0) continue;
+        item.done = true;
+        if (UN[item.type]) {
+          const bs = this.buildingsOf(co.id, d.from, true);
+          const b = bs[this.rng.int(bs.length)];
+          this.spawnUnit(co.id, item.type, this.cx(b.tile) + this.rng.range(-0.4, 0.4), this.cy(b.tile) + this.rng.range(-0.4, 0.4));
+          if (co.id === this.player) this.notify(co.id, d.name + 'พร้อมรบแล้ว', 'good');
+        } else {
+          co.stock[item.type]++;
+          if (co.id === this.player) this.notify(co.id, d.name + 'เข้าคลังแล้ว', 'good');
+        }
+      }
+      co.queue = co.queue.filter((q) => !q.done);
+    }
+
+    // ดินแดนที่ถูกตัดขาดจากเมืองหลวงและไม่มีทหารของตัวเองอยู่ จะตกเป็นของศัตรูที่ล้อมไว้
+    resolvePockets() {
+      const G = this.G, N = G.W * G.H;
+      const seen = new Uint8Array(N);
+      const stack = [];
+      for (const co of G.countries) {
+        const s = co.capital;
+        if (!co.alive || s < 0 || G.owner[s] !== co.id) continue;
+        seen[s] = 1; stack.push(s);
+        while (stack.length) {
+          const t = stack.pop();
+          for (const n of N4(G, t)) if (!seen[n] && G.owner[n] === co.id) { seen[n] = 1; stack.push(n); }
+        }
+      }
+      const unitTiles = new Set();
+      for (const u of G.units) unitTiles.add(this.tileOf(u.x, u.y) * 16 + u.owner);
+      for (let t0 = 0; t0 < N; t0++) {
+        if (seen[t0] || G.owner[t0] < 0 || !G.terrain[t0]) continue;
+        const o = G.owner[t0];
+        const comp = [t0]; seen[t0] = 1;
+        const cnt = new Map();
+        let hasUnit = false;
+        for (let i = 0; i < comp.length; i++) {
+          const t = comp[i];
+          if (unitTiles.has(t * 16 + o)) hasUnit = true;
+          for (const n of N4(G, t)) {
+            const on = G.owner[n];
+            if (on === o) { if (!seen[n]) { seen[n] = 1; comp.push(n); } }
+            else if (on >= 0 && this.atWar(o, on)) cnt.set(on, (cnt.get(on) || 0) + 1);
+          }
+        }
+        if (hasUnit || !cnt.size) continue;
+        let best = -1, bc = 0;
+        for (const [k, v] of cnt) if (v > bc) { bc = v; best = k; }
+        for (const t of comp) this.captureTile(t, best);
+        if (comp.length >= 5 && (best === this.player || o === this.player)) this.notify(-1, 'ดินแดน ' + comp.length + ' ช่องของ ' + this.cname(o) + ' ถูกโอบล้อมและตกเป็นของ ' + this.cname(best), best === this.player ? 'good' : 'bad');
+      }
+    }
+
+    refreshCaches() {
+      const G = this.G, NC = G.N, W = G.W;
+      const own = Array.from({ length: NC }, () => []);
+      const nb = new Uint8Array(NC * NC);
+      const sx = new Float64Array(NC), sy = new Float64Array(NC);
+      for (let t = 0; t < W * G.H; t++) {
+        const o = G.owner[t];
+        if (o < 0) continue;
+        own[o].push(t);
+        const x = t % W, y = (t / W) | 0;
+        sx[o] += x; sy[o] += y;
+        if (x + 1 < W) { const o2 = G.owner[t + 1]; if (o2 >= 0 && o2 !== o) nb[o * NC + o2] = nb[o2 * NC + o] = 1; }
+        if (y + 1 < G.H) { const o2 = G.owner[t + W]; if (o2 >= 0 && o2 !== o) nb[o * NC + o2] = nb[o2 * NC + o] = 1; }
+      }
+      const str = new Float64Array(NC);
+      for (const u of G.units) { const d = UN[u.type]; str[u.owner] += d.atk * (u.hp / d.hp); }
+      for (const co of G.countries) str[co.id] += co.stock.DRONE * 4 + co.stock.MISSILE * 10 + 1;
+      const cent = own.map((a, c) => (a.length ? [sx[c] / a.length + 0.5, sy[c] / a.length + 0.5] : null));
+      this.cache = { own, nb, str, cent };
+    }
+    strength(c) { return this.cache.str[c]; }
+    neighbors(a, b) { return this.cache.nb[a * this.G.N + b] === 1; }
+  }
+
+  IH.Game = Game;
+})();
+
+</script>
+  <script>
+// AI ประเทศคู่แข่ง: อ่านสถานะโลกแล้ว "ส่งคำสั่ง" แบบเดียวกับผู้เล่น (game.issue)
+(function () {
+  'use strict';
+  const IH = window.IH, C = IH.CONTENT;
+  const BL = C.buildings, UN = C.units, WP = C.weapons;
+
+  function countBuildings(game, c) {
+    const n = {};
+    for (const k in BL) n[k] = 0;
+    for (const b of game.buildingsOf(c)) n[b.type]++;
+    return n;
+  }
+
+  function findSpot(game, c, type, pref) {
+    const G = game.G, own = game.cache.own[c], d = BL[type];
+    if (!own || !own.length) return -1;
+    const cap = G.countries[c].capital;
+    const cx = cap % G.W, cy = (cap / G.W) | 0;
+    let best = -1, bs = -Infinity;
+    const consider = (t) => {
+      if (!game.canBuild(c, type, t, true).ok) return;
+      const dc = Math.hypot((t % G.W) - cx, ((t / G.W) | 0) - cy);
+      let s = game.rng.next() * 2;
+      if (pref === 'core') s -= dc;
+      else if (pref === 'mid') s -= Math.abs(dc - 7);
+      else s -= dc * 0.2;
+      if (s > bs) { bs = s; best = t; }
+    };
+    if (d.deposit) { for (const t of own) if (G.deposit[t] === d.deposit) consider(t); }
+    else for (let k = 0; k < 80; k++) consider(own[game.rng.int(own.length)]);
+    return best;
+  }
+
+  function tryBuild(game, c, type, pref) {
+    if (!game.canAfford(c, BL[type].cost)) return false;
+    const t = findSpot(game, c, type, pref);
+    if (t < 0) return false;
+    game.issue(c, 'build', { type, tile: t });
+    return true;
+  }
+
+  IH.aiAcceptPeace = function (game, ai, other) {
+    const mine = game.strength(ai), theirs = game.strength(other);
+    const days = game.warDays(ai, other);
+    if (days < 8) return false;
+    return mine < theirs * 0.8 || (days > 40 && mine < theirs * 1.2);
+  };
+
+  IH.aiThink = function (game, c) {
+    const G = game.G, co = G.countries[c], day = G.day, rng = game.rng;
+    const res = co.res, inc = co.income || {};
+    const n = countBuildings(game, c);
+    const has = (type) => game.buildingsOf(c, type, true).length > 0;
+    const ownCities = G.cities.filter((ct) => G.owner[ct.tile] === c).length;
+    const D = C.difficulty[G.difficulty] || C.difficulty.normal;
+    const isHuman = (i) => i === G.player && !G.countries[i].ai;
+    const enemies = [];
+    for (let i = 0; i < G.N; i++) if (game.atWar(c, i)) enemies.push(i);
+
+    // ---- เศรษฐกิจ: สร้างอาคารทีละหลังตามลำดับความจำเป็น ----
+    if ((inc.food || 0) < 3 && res.money > 150) tryBuild(game, c, 'FARM', 'core');
+    else if (n.MINE < 1 + Math.floor(day / 40) && res.money > 260) tryBuild(game, c, 'MINE');
+    else if (n.OILWELL < (n.ARMS ? 2 : 1) && res.money > 300 && res.metal > 15) tryBuild(game, c, 'OILWELL');
+    else if (!n.BARRACKS) tryBuild(game, c, 'BARRACKS', 'core');
+    else if (day > 12 && !n.ARMS) tryBuild(game, c, 'ARMS', 'core');
+    else if (day > 22 && !n.AIRBASE) tryBuild(game, c, 'AIRBASE', 'mid');
+    else if (day > 28 && n.AA < 1 + Math.floor(day / 45)) tryBuild(game, c, 'AA', rng.next() < 0.5 ? 'core' : 'mid');
+    else if (day > 60 && !n.SILO) tryBuild(game, c, 'SILO', 'core');
+    else if (res.money > 800 && n.FACTORY < ownCities + 1) tryBuild(game, c, 'FACTORY', 'core');
+    else if (res.money > 1500 && n.BARRACKS < 2) tryBuild(game, c, 'BARRACKS', 'mid');
+
+    // ---- กองทัพ ----
+    const myUnits = game.unitsOf(c);
+    const queuedUnits = co.queue.filter((q) => UN[q.type]).length;
+    const desired = Math.min(45, Math.round((4 + Math.floor(day / 6) + (enemies.length ? 6 : 0)) * D.units));
+    let trained = 0;
+    while (myUnits.length + queuedUnits + trained < desired && trained < 3) {
+      const reserve = 150;
+      if (has('ARMS') && rng.next() < 0.4 && res.metal >= 30 && res.oil >= 12 && res.money > UN.TANK.cost.money + reserve) game.issue(c, 'train', { type: 'TANK' });
+      else if (has('BARRACKS') && res.money > UN.INFANTRY.cost.money + reserve && res.food > 20) game.issue(c, 'train', { type: 'INFANTRY' });
+      else break;
+      trained++; // คำสั่งที่จ่ายไม่ไหวจะถูกปฏิเสธตอนประมวลผล
+    }
+    const qd = co.queue.filter((q) => q.type === 'DRONE').length, qm = co.queue.filter((q) => q.type === 'MISSILE').length;
+    if (has('AIRBASE') && co.stock.DRONE + qd < 6 && res.money > 400) game.issue(c, 'train', { type: 'DRONE' });
+    if (has('SILO') && co.stock.MISSILE + qm < 2 && res.money > 700) game.issue(c, 'train', { type: 'MISSILE' });
+
+    // ---- ประกาศสงคราม ----
+    if (!enemies.length && day >= 35 && rng.next() < 0.22) {
+      let target = -1, ts = Infinity;
+      for (let i = 0; i < G.N; i++) {
+        if (i === c || !G.countries[i].alive || !game.neighbors(c, i)) continue;
+        if (G.truce[c * G.N + i] > day) continue;
+        if (isHuman(i) && day < D.warDay) continue;
+        const s = game.strength(i) * (isHuman(i) ? D.warMul : 1);
+        if (s < ts) { ts = s; target = i; }
+      }
+      // ยิ่งสงบนานยิ่งกระหายสงคราม
+      const need = Math.max(0.85, 1.3 - (day - 35) / 400);
+      if (target >= 0 && game.strength(c) > ts * need) game.issue(c, 'war', { target });
+    }
+
+    // ---- สั่งการรบ ----
+    if (enemies.length) {
+      const es = new Set(enemies);
+      // ศัตรูที่บุกเข้ามาในดินแดน
+      const threats = G.units.filter((u) => es.has(u.owner) && G.owner[game.tileOf(u.x, u.y)] === c);
+      const ecities = G.cities.filter((ct) => es.has(G.owner[ct.tile]));
+      const groups = new Map();
+      const idle = myUnits.filter((u) => !u.path && !u.eng);
+      for (const u of idle) {
+        let targetTile = -1, bd = Infinity;
+        const r = rng.next();
+        if (threats.length && r < 0.35) {
+          for (const v of threats) { const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2; if (d < bd) { bd = d; targetTile = game.tileOf(v.x, v.y); } }
+        } else if (r < 0.85) {
+          for (const ct of ecities) { const d = (game.cx(ct.tile) - u.x) ** 2 + (game.cy(ct.tile) - u.y) ** 2; if (d < bd) { bd = d; targetTile = ct.tile; } }
+        }
+        if (targetTile < 0) continue;
+        if (!groups.has(targetTile)) groups.set(targetTile, []);
+        groups.get(targetTile).push(u.id);
+      }
+      for (const [tile, ids] of groups) game.issue(c, 'move', { ids, tile });
+
+      // โดรน: ยิงใส่กองทัพศัตรู
+      const bases = game.buildingsOf(c, 'AIRBASE', true);
+      let drones = co.stock.DRONE;
+      for (let k = 0; k < 2 && drones > 0 && bases.length; k++) {
+        const cand = G.units.filter((u) => es.has(u.owner) && es.has(G.owner[game.tileOf(u.x, u.y)]) &&
+          bases.some((b) => Math.hypot(game.cx(b.tile) - u.x, game.cy(b.tile) - u.y) <= WP.DRONE.range));
+        let tile = -1;
+        if (cand.length) { const u = cand[rng.int(cand.length)]; tile = game.tileOf(u.x, u.y); }
+        else {
+          const bs = Object.values(G.buildings).filter((b) => es.has(b.owner) && bases.some((a) => Math.hypot(game.cx(a.tile) - game.cx(b.tile), game.cy(a.tile) - game.cy(b.tile)) <= WP.DRONE.range));
+          if (bs.length) tile = bs[rng.int(bs.length)].tile;
+        }
+        if (tile < 0) break;
+        game.issue(c, 'launch', { kind: 'DRONE', tile });
+        drones--;
+      }
+      // ขีปนาวุธ: ยิงใส่อาคารสำคัญ
+      const silos = game.buildingsOf(c, 'SILO', true);
+      if (co.stock.MISSILE > 0 && silos.length) {
+        const pri = { AA: 5, ARMS: 4, AIRBASE: 4, SILO: 3, FACTORY: 2, BARRACKS: 2 };
+        let best = null, bs = 0;
+        for (const id in G.buildings) {
+          const b = G.buildings[id];
+          if (!es.has(b.owner) || !silos.some((s) => Math.hypot(game.cx(s.tile) - game.cx(b.tile), game.cy(s.tile) - game.cy(b.tile)) <= WP.MISSILE.range)) continue;
+          const s = (pri[b.type] || 1) + rng.next();
+          if (s > bs) { bs = s; best = b; }
+        }
+        if (best) game.issue(c, 'launch', { kind: 'MISSILE', tile: best.tile });
+      }
+
+      // ขอสันติภาพเมื่อเสียเปรียบหนัก
+      for (const e of enemies) {
+        if (game.warDays(c, e) > 20 && game.strength(c) < game.strength(e) * 0.45 && rng.next() < 0.3) game.issue(c, 'peace', { target: e });
+      }
+    }
+  };
+})();
+
+</script>
+  <script>
+// การวาดแผนที่แบบเลเยอร์ซ้อน: ภูมิประเทศ -> ดินแดน -> หลุมระเบิด -> อาคาร/เมือง -> หน่วย -> กระสุน -> เอฟเฟกต์ -> ป้ายชื่อ
+(function () {
+  'use strict';
+  const IH = window.IH, C = IH.CONTENT, T = IH.T, OS = 8;
+  const BL = C.buildings, UN = C.units, WP = C.weapons;
+
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${a})`; };
+  const dark = (h, f) => { const [r, g, b] = rgb(h); return `rgb(${(r * f) | 0},${(g * f) | 0},${(b * f) | 0})`; };
+  const BCOL = { FARM: '#d8c25a', MINE: '#8d9096', OILWELL: '#34363b', FACTORY: '#b5835a', BARRACKS: '#6f8250', ARMS: '#5b6673', AIRBASE: '#4a6378', SILO: '#6a557a', AA: '#8a4545' };
+
+  class Renderer {
+    constructor(cv) {
+      this.cv = cv; this.ctx = cv.getContext('2d');
+      this.cam = { x: 0, y: 0, z: 1 };
+      this.fx = []; this.decals = []; this.trails = new Map();
+      this.selected = new Set(); this.mode = null; this.hover = -1; this.box = null; this.marker = null;
+      this.resize();
+      addEventListener('resize', () => this.resize());
+    }
+    resize() {
+      this.dpr = Math.min(2, devicePixelRatio || 1);
+      this.cv.width = (innerWidth * this.dpr) | 0; this.cv.height = (innerHeight * this.dpr) | 0;
+      this.cv.style.width = innerWidth + 'px'; this.cv.style.height = innerHeight + 'px';
+      if (this.G) this.clampCam();
+    }
+    get vw() { return this.cv.width / this.dpr; }
+    get vh() { return this.cv.height / this.dpr; }
+
+    setGame(game) {
+      this.game = game; this.G = game.G;
+      this.fx = []; this.decals = []; this.trails.clear(); this.selected.clear(); this.mode = null;
+      this.buildTerrain();
+      this.terrCanvas = document.createElement('canvas');
+      this.terrCanvas.width = this.G.W * OS; this.terrCanvas.height = this.G.H * OS;
+      this.tctx = this.terrCanvas.getContext('2d');
+      this.terrDirty = true; this.lastTerr = 0;
+      game.on('territory', () => (this.terrDirty = true));
+      game.on('fx', (e) => this.addFx(e));
+    }
+
+    // ---------- camera ----------
+    minZoom() { return Math.min(this.vw / (this.G.W * T), this.vh / (this.G.H * T)) * 0.9; }
+    clampCam() {
+      const z = this.cam.z, W = this.G.W * T, H = this.G.H * T;
+      this.cam.z = Math.max(this.minZoom(), Math.min(4, z));
+      const vw = this.vw / this.cam.z, vh = this.vh / this.cam.z;
+      this.cam.x = Math.max(-vw * 0.5, Math.min(W - vw * 0.5, this.cam.x));
+      this.cam.y = Math.max(-vh * 0.5, Math.min(H - vh * 0.5, this.cam.y));
+    }
+    centerOn(t, z) {
+      if (z) this.cam.z = z;
+      this.cam.x = ((t % this.G.W) + 0.5) * T - this.vw / 2 / this.cam.z;
+      this.cam.y = (((t / this.G.W) | 0) + 0.5) * T - this.vh / 2 / this.cam.z;
+      this.clampCam();
+    }
+    zoomAt(sx, sy, f) {
+      const w = this.s2w(sx, sy);
+      this.cam.z = Math.max(this.minZoom(), Math.min(4, this.cam.z * f));
+      this.cam.x = w.x - sx / this.cam.z; this.cam.y = w.y - sy / this.cam.z;
+      this.clampCam();
+    }
+    pan(dx, dy) { this.cam.x -= dx / this.cam.z; this.cam.y -= dy / this.cam.z; this.clampCam(); }
+    s2w(sx, sy) { return { x: sx / this.cam.z + this.cam.x, y: sy / this.cam.z + this.cam.y }; }
+    w2s(wx, wy) { return { x: (wx - this.cam.x) * this.cam.z, y: (wy - this.cam.y) * this.cam.z }; }
+
+    // ---------- static layers ----------
+    buildTerrain() {
+      const G = this.G, W = G.W, H = G.H;
+      const c = document.createElement('canvas'); c.width = W * OS; c.height = H * OS;
+      const x = c.getContext('2d');
+      const img = x.createImageData(W * OS, H * OS), d = img.data;
+      const rng = IH.makeRng(G.seed ^ 0x9e3779b9);
+      // ระยะห่างจากชายฝั่ง (ใช้ทำน้ำตื้น)
+      const cd = new Uint8Array(W * H).fill(9);
+      let frontier = [];
+      for (let t = 0; t < W * H; t++) if (G.terrain[t]) { cd[t] = 0; frontier.push(t); }
+      for (let k = 1; k < 6; k++) {
+        const next = [];
+        for (const t of frontier) {
+          const tx = t % W, ty = (t / W) | 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = tx + dx, ny = ty + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const n = ny * W + nx;
+            if (cd[n] > k) { cd[n] = k; next.push(n); }
+          }
+        }
+        frontier = next;
+      }
+      let emin = Infinity, emax = -Infinity;
+      for (let t = 0; t < W * H; t++) if (G.terrain[t]) { emin = Math.min(emin, G.elev[t]); emax = Math.max(emax, G.elev[t]); }
+      for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
+        const t = ty * W + tx, tr = G.terrain[t];
+        const base = C.terrains[tr].color;
+        let f;
+        if (!tr) f = 0.78 + Math.max(0, 6 - cd[t]) * 0.07;
+        else f = 0.86 + ((G.elev[t] - emin) / (emax - emin + 1e-6)) * 0.3;
+        for (let sy = 0; sy < OS; sy++) for (let sx = 0; sx < OS; sx++) {
+          const n = (rng.next() - 0.5) * (tr ? 0.1 : 0.04);
+          const p = ((ty * OS + sy) * W * OS + tx * OS + sx) * 4;
+          d[p] = Math.min(255, base[0] * (f + n)); d[p + 1] = Math.min(255, base[1] * (f + n)); d[p + 2] = Math.min(255, base[2] * (f + n)); d[p + 3] = 255;
+        }
+      }
+      x.putImageData(img, 0, 0);
+      // ชายฝั่ง
+      x.fillStyle = 'rgba(240,230,190,0.55)';
+      for (let t = 0; t < W * H; t++) {
+        if (!G.terrain[t]) continue;
+        const tx = t % W, ty = (t / W) | 0;
+        if (tx > 0 && !G.terrain[t - 1]) x.fillRect(tx * OS, ty * OS, 1, OS);
+        if (tx < W - 1 && !G.terrain[t + 1]) x.fillRect(tx * OS + OS - 1, ty * OS, 1, OS);
+        if (ty > 0 && !G.terrain[t - W]) x.fillRect(tx * OS, ty * OS, OS, 1);
+        if (ty < H - 1 && !G.terrain[t + W]) x.fillRect(tx * OS, ty * OS + OS - 1, OS, 1);
+      }
+      // ต้นไม้ ภูเขา แหล่งทรัพยากร
+      for (let t = 0; t < W * H; t++) {
+        const tr = G.terrain[t], px = (t % W) * OS, py = ((t / W) | 0) * OS;
+        if (tr === 2) {
+          for (let k = 0; k < 2; k++) {
+            const ox = px + 1 + rng.next() * (OS - 3), oy = py + 2 + rng.next() * (OS - 3);
+            x.fillStyle = '#2d5a26';
+            x.beginPath(); x.moveTo(ox, oy - 3); x.lineTo(ox + 2, oy + 1); x.lineTo(ox - 2, oy + 1); x.closePath(); x.fill();
+          }
+        } else if (tr === 3) {
+          x.strokeStyle = 'rgba(80,66,44,0.8)'; x.lineWidth = 1;
+          const ox = px + OS / 2 + (rng.next() - 0.5) * 2;
+          x.beginPath(); x.moveTo(ox - 3, py + OS - 2); x.lineTo(ox, py + 2); x.lineTo(ox + 3, py + OS - 2); x.stroke();
+        }
+        if (G.deposit[t] === 1) {
+          x.fillStyle = '#c9ced6'; x.strokeStyle = '#3b3f46';
+          x.beginPath(); x.moveTo(px + 4, py + 1.5); x.lineTo(px + 6.5, py + 4); x.lineTo(px + 4, py + 6.5); x.lineTo(px + 1.5, py + 4); x.closePath(); x.fill(); x.stroke();
+        } else if (G.deposit[t] === 2) {
+          x.fillStyle = '#111';
+          x.beginPath(); x.moveTo(px + 4, py + 1); x.quadraticCurveTo(px + 7, py + 5, px + 4, py + 7); x.quadraticCurveTo(px + 1, py + 5, px + 4, py + 1); x.fill();
+        }
+      }
+      this.terrainCanvas = c;
+    }
+
+    redrawTerritory() {
+      const G = this.G, W = G.W, H = G.H, x = this.tctx, game = this.game;
+      x.clearRect(0, 0, W * OS, H * OS);
+      for (const co of G.countries) {
+        const fill = new Path2D(), edge = new Path2D();
+        let any = false;
+        for (let t = 0; t < W * H; t++) {
+          if (G.owner[t] !== co.id) continue;
+          any = true;
+          const tx = t % W, ty = (t / W) | 0, px = tx * OS, py = ty * OS;
+          fill.rect(px, py, OS, OS);
+          if (tx === 0 || G.owner[t - 1] !== co.id) edge.rect(px, py, 2, OS);
+          if (tx === W - 1 || G.owner[t + 1] !== co.id) edge.rect(px + OS - 2, py, 2, OS);
+          if (ty === 0 || G.owner[t - W] !== co.id) edge.rect(px, py, OS, 2);
+          if (ty === H - 1 || G.owner[t + W] !== co.id) edge.rect(px, py + OS - 2, OS, 2);
+        }
+        if (!any) continue;
+        x.fillStyle = rgba(co.color, 0.28); x.fill(fill);
+        x.fillStyle = rgba(co.color, 0.95); x.fill(edge);
+      }
+      // แนวหน้า (พรมแดนที่อยู่ในสงคราม)
+      const front = new Path2D();
+      for (let t = 0; t < W * H; t++) {
+        const o = G.owner[t];
+        if (o < 0) continue;
+        const tx = t % W, ty = (t / W) | 0;
+        if (tx + 1 < W && game.atWar(o, G.owner[t + 1])) front.rect(tx * OS + OS - 1, ty * OS, 2, OS);
+        if (ty + 1 < H && game.atWar(o, G.owner[t + W])) front.rect(tx * OS, ty * OS + OS - 1, OS, 2);
+      }
+      x.fillStyle = '#ff2a2a'; x.fill(front);
+    }
+
+    // ---------- effects ----------
+    addFx(e) {
+      const now = performance.now();
+      const dur = { blast: 900, destroyed: 1300, intercept: 450, aa_fire: 160, death: 600, launch: 500 }[e.type] || 500;
+      this.fx.push(Object.assign({ t0: now, dur }, e));
+      if (e.type === 'blast' || e.type === 'destroyed') {
+        this.decals.push({ x: e.x, y: e.y, r: e.type === 'destroyed' ? 0.7 : (e.r || 1) * 0.45 });
+        if (this.decals.length > 300) this.decals.shift();
+      }
+      if (this.fx.length > 400) this.fx.splice(0, this.fx.length - 400);
+    }
+
+    // ---------- frame ----------
+    draw(now) {
+      const ctx = this.ctx, G = this.G, game = this.game;
+      if (!G) return;
+      if (this.terrDirty && now - this.lastTerr > 150) { this.redrawTerritory(); this.terrDirty = false; this.lastTerr = now; }
+      const dpr = this.dpr, z = this.cam.z * dpr;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#1d3f5f'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+      ctx.setTransform(z, 0, 0, z, -this.cam.x * z, -this.cam.y * z);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.terrainCanvas, 0, 0, G.W * T, G.H * T);
+      ctx.drawImage(this.terrCanvas, 0, 0, G.W * T, G.H * T);
+      const v = { x0: this.cam.x - T * 2, y0: this.cam.y - T * 2, x1: this.cam.x + this.vw / this.cam.z + T * 2, y1: this.cam.y + this.vh / this.cam.z + T * 2 };
+      const vis = (wx, wy) => wx >= v.x0 && wx <= v.x1 && wy >= v.y0 && wy <= v.y1;
+
+      // หลุมระเบิด
+      ctx.fillStyle = 'rgba(40,28,18,0.35)';
+      for (const d of this.decals) { if (!vis(d.x * T, d.y * T)) continue; ctx.beginPath(); ctx.arc(d.x * T, d.y * T, d.r * T, 0, 7); ctx.fill(); }
+
+      this.drawOverlaysUnder(ctx, vis);
+
+      // เมือง
+      for (const city of G.cities) {
+        const wx = game.cx(city.tile) * T, wy = game.cy(city.tile) * T;
+        if (!vis(wx, wy)) continue;
+        const o = G.owner[city.tile], col = o >= 0 ? G.countries[o].color : '#999';
+        ctx.lineWidth = 2; ctx.strokeStyle = dark(col, 0.5); ctx.fillStyle = '#f4f1e8';
+        if (city.capital) { this.star(ctx, wx, wy, T * 0.62, T * 0.28); ctx.fill(); ctx.stroke(); ctx.fillStyle = col; this.star(ctx, wx, wy, T * 0.36, T * 0.16); ctx.fill(); }
+        else { ctx.fillRect(wx - T * 0.38, wy - T * 0.38, T * 0.76, T * 0.76); ctx.strokeRect(wx - T * 0.38, wy - T * 0.38, T * 0.76, T * 0.76); ctx.fillStyle = col; ctx.fillRect(wx - T * 0.18, wy - T * 0.18, T * 0.36, T * 0.36); }
+        if (city.hp < 100) this.hpBar(ctx, wx, wy - T * 0.7, city.hp / 100);
+      }
+
+      // อาคาร
+      for (const id in G.buildings) {
+        const b = G.buildings[id];
+        const wx = game.cx(b.tile) * T, wy = game.cy(b.tile) * T;
+        if (!vis(wx, wy)) continue;
+        this.drawBuilding(ctx, b, wx, wy);
+      }
+
+      // หน่วย
+      const blink = ((now / 90) | 0) % 3 === 0;
+      for (const u of G.units) {
+        const wx = u.x * T, wy = u.y * T;
+        if (!vis(wx, wy)) continue;
+        const col = G.countries[u.owner].color;
+        if (u.eng && blink && u.fx !== undefined) {
+          ctx.strokeStyle = 'rgba(255,230,120,0.8)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(u.fx * T + (Math.random() - 0.5) * 6, u.fy * T + (Math.random() - 0.5) * 6); ctx.stroke();
+        }
+        ctx.save(); ctx.translate(wx, wy);
+        ctx.fillStyle = col; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
+        if (u.type === 'TANK') {
+          ctx.rotate(u.dir || 0);
+          this.rrect(ctx, -T * 0.42, -T * 0.3, T * 0.84, T * 0.6, 3); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = dark(col, 0.6); ctx.beginPath(); ctx.arc(0, 0, T * 0.17, 0, 7); ctx.fill();
+          ctx.fillRect(0, -1.2, T * 0.55, 2.4);
+        } else {
+          ctx.beginPath(); ctx.arc(0, 0, T * 0.3, 0, 7); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#111'; ctx.fillRect(-T * 0.14, -0.8, T * 0.28, 1.6);
+        }
+        ctx.restore();
+        if (this.selected.has(u.id)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(wx, wy, T * 0.55, 0, 7); ctx.stroke(); }
+        const mh = UN[u.type].hp;
+        if (u.hp < mh) this.hpBar(ctx, wx, wy - T * 0.55, u.hp / mh);
+      }
+
+      // เส้นทางของหน่วยที่เลือก
+      if (this.selected.size) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        for (const u of G.units) {
+          if (!this.selected.has(u.id) || !u.path || !u.path.length) continue;
+          ctx.beginPath(); ctx.moveTo(u.x * T, u.y * T);
+          for (const t of u.path) ctx.lineTo(game.cx(t) * T, game.cy(t) * T);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if (this.marker && now - this.marker.t0 < 700) {
+        const k = (now - this.marker.t0) / 700;
+        ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.marker.x * T, this.marker.y * T, T * (0.3 + k * 0.8), 0, 7); ctx.stroke();
+      }
+
+      this.drawProjectiles(ctx);
+      this.drawFx(ctx, now);
+      this.drawOverlaysOver(ctx);
+
+      // ---- พิกัดหน้าจอ: ป้ายชื่อ ----
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (this.cam.z < 1.6 && game.cache.cent) {
+        ctx.font = `600 ${Math.max(14, Math.min(28, 22 * this.cam.z + 6))}px system-ui, sans-serif`;
+        for (const co of G.countries) {
+          const c = game.cache.cent[co.id];
+          if (!c || !co.alive) continue;
+          const s = this.w2s(c[0] * T, c[1] * T);
+          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.strokeText(co.name, s.x, s.y);
+          ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(co.name, s.x, s.y);
+        }
+      }
+      if (this.cam.z >= 0.7) {
+        ctx.font = '500 12px system-ui, sans-serif';
+        for (const city of G.cities) {
+          const s = this.w2s(game.cx(city.tile) * T, (game.cy(city.tile) + 0.85) * T);
+          if (s.x < -50 || s.y < -20 || s.x > this.vw + 50 || s.y > this.vh + 20) continue;
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(city.name, s.x, s.y);
+          ctx.fillStyle = city.capital ? '#ffe08a' : '#fff'; ctx.fillText(city.name, s.x, s.y);
+        }
+      }
+      if (this.box) {
+        const b = this.box;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+        ctx.strokeRect(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0));
+        ctx.setLineDash([]);
+      }
+    }
+
+    drawOverlaysUnder(ctx) {
+      const m = this.mode, G = this.G, game = this.game, p = G.player;
+      if (!m) return;
+      if (m.kind === 'launch') {
+        const d = WP[m.weapon];
+        for (const b of game.buildingsOf(p, d.from, true)) {
+          ctx.fillStyle = 'rgba(255,180,70,0.07)'; ctx.strokeStyle = 'rgba(255,180,70,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.arc(game.cx(b.tile) * T, game.cy(b.tile) * T, d.range * T, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+      if (m.kind === 'launch' || (m.kind === 'build' && m.type === 'AA')) {
+        const r = BL.AA.aa.radius * T;
+        for (const id in G.buildings) {
+          const b = G.buildings[id];
+          if (b.type !== 'AA') continue;
+          const mine = b.owner === p;
+          if (!mine && !game.atWar(p, b.owner)) continue;
+          ctx.fillStyle = mine ? 'rgba(90,200,255,0.10)' : 'rgba(255,60,60,0.12)';
+          ctx.strokeStyle = mine ? 'rgba(90,200,255,0.6)' : 'rgba(255,60,60,0.7)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(game.cx(b.tile) * T, game.cy(b.tile) * T, r, 0, 7); ctx.fill(); ctx.stroke();
+        }
+      }
+    }
+
+    drawOverlaysOver(ctx) {
+      const m = this.mode, G = this.G, game = this.game;
+      if (!m || this.hover < 0) return;
+      const t = this.hover, wx = (t % G.W) * T, wy = ((t / G.W) | 0) * T;
+      if (m.kind === 'build') {
+        const ok = game.canBuild(G.player, m.type, t).ok;
+        ctx.fillStyle = ok ? 'rgba(80,255,120,0.35)' : 'rgba(255,60,60,0.35)';
+        ctx.fillRect(wx, wy, T, T);
+        ctx.strokeStyle = ok ? '#5f5' : '#f55'; ctx.lineWidth = 1.5; ctx.strokeRect(wx, wy, T, T);
+      } else if (m.kind === 'launch') {
+        const r = WP[m.weapon].radius * T;
+        ctx.strokeStyle = '#ff5544'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(wx + T / 2, wy + T / 2, r, 0, 7); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(wx - 4, wy + T / 2); ctx.lineTo(wx + T + 4, wy + T / 2); ctx.moveTo(wx + T / 2, wy - 4); ctx.lineTo(wx + T / 2, wy + T + 4); ctx.stroke();
+      }
+    }
+
+    drawBuilding(ctx, b, wx, wy) {
+      const G = this.G, s = T * 0.84, h = s / 2;
+      const col = G.countries[b.owner].color;
+      ctx.save(); ctx.translate(wx, wy);
+      if (b.progress < 1) ctx.globalAlpha = 0.55;
+      ctx.fillStyle = BCOL[b.type] || '#888'; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      this.rrect(ctx, -h, -h, s, s, 3); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      switch (b.type) {
+        case 'FARM': ctx.strokeStyle = '#6b5a1a'; for (let i = -1; i <= 1; i++) { ctx.moveTo(i * 3.5, -h + 3); ctx.lineTo(i * 3.5, h - 3); } ctx.stroke(); break;
+        case 'MINE': ctx.moveTo(-4, 4); ctx.lineTo(4, -4); ctx.moveTo(-4, -2); ctx.quadraticCurveTo(0, -6, 4, -2); ctx.stroke(); break;
+        case 'OILWELL': ctx.moveTo(-4, 4); ctx.lineTo(0, -4); ctx.lineTo(4, 4); ctx.moveTo(-5, -2); ctx.lineTo(5, -4); ctx.stroke(); break;
+        case 'FACTORY': ctx.moveTo(-5, 4); ctx.lineTo(-5, -1); ctx.lineTo(-2, -3); ctx.lineTo(-2, -1); ctx.lineTo(1, -3); ctx.lineTo(1, -1); ctx.lineTo(5, -1); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill(); ctx.fillRect(3, -5, 1.6, 4); break;
+        case 'BARRACKS': ctx.moveTo(-5, 4); ctx.lineTo(0, -4); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill(); break;
+        case 'ARMS': ctx.fillRect(-5, -1, 8, 4); ctx.fillRect(-2, -3, 4, 2); ctx.fillRect(2, -2.5, 4, 1.2); break;
+        case 'AIRBASE': ctx.moveTo(0, -5); ctx.lineTo(2, 1); ctx.lineTo(5, 2); ctx.lineTo(0, 3); ctx.lineTo(-5, 2); ctx.lineTo(-2, 1); ctx.closePath(); ctx.fill(); break;
+        case 'SILO': ctx.arc(0, 0, 4, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -3); ctx.lineTo(1.5, 2); ctx.lineTo(-1.5, 2); ctx.closePath(); ctx.fill(); break;
+        case 'AA': ctx.moveTo(-4, 4); ctx.lineTo(1, -4); ctx.moveTo(-1, 4); ctx.lineTo(4, -4); ctx.stroke(); ctx.fillRect(-5, 3, 8, 2); break;
+      }
+      ctx.restore();
+      if (b.progress < 1) {
+        ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(wx, wy, T * 0.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.progress); ctx.stroke();
+      }
+      const mh = BL[b.type].hp;
+      if (b.hp < mh) this.hpBar(ctx, wx, wy - T * 0.62, b.hp / mh);
+    }
+
+    drawProjectiles(ctx) {
+      const G = this.G, live = new Set();
+      for (const p of G.projectiles) {
+        live.add(p.id);
+        const total = Math.hypot(p.tx - p.x0, p.ty - p.y0) || 1;
+        const k = 1 - Math.hypot(p.tx - p.x, p.ty - p.y) / total;
+        const lift = p.kind === 'MISSILE' ? Math.sin(Math.PI * k) * Math.min(4, total * 0.12) : 0.25;
+        const wx = p.x * T, wy = (p.y - lift) * T;
+        let tr = this.trails.get(p.id);
+        if (!tr) this.trails.set(p.id, (tr = []));
+        tr.push([wx, wy]); if (tr.length > 18) tr.shift();
+        ctx.strokeStyle = p.kind === 'MISSILE' ? 'rgba(230,230,230,0.6)' : 'rgba(40,40,40,0.35)'; ctx.lineWidth = p.kind === 'MISSILE' ? 2 : 1;
+        ctx.beginPath(); tr.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        // เงา
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(p.x * T, p.y * T, 3, 1.5, 0, 0, 7); ctx.fill();
+        const ang = Math.atan2(p.ty - p.y0, p.tx - p.x0);
+        ctx.save(); ctx.translate(wx, wy); ctx.rotate(ang);
+        ctx.fillStyle = G.countries[p.owner].color; ctx.strokeStyle = '#111'; ctx.lineWidth = 1;
+        if (p.kind === 'MISSILE') { ctx.fillStyle = '#eee'; ctx.fillRect(-5, -1.5, 9, 3); ctx.fillStyle = '#c33'; ctx.fillRect(4, -1.5, 2, 3); ctx.fillStyle = '#fa3'; ctx.fillRect(-8, -1, 3, 2); }
+        else { ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        ctx.restore();
+      }
+      for (const id of this.trails.keys()) if (!live.has(id)) this.trails.delete(id);
+    }
+
+    drawFx(ctx, now) {
+      this.fx = this.fx.filter((f) => now - f.t0 < f.dur);
+      for (const f of this.fx) {
+        const k = (now - f.t0) / f.dur;
+        if (f.type === 'blast' || f.type === 'destroyed') {
+          const r = (f.type === 'destroyed' ? 1.4 : f.r || 1) * T;
+          ctx.fillStyle = `rgba(255,${(200 - k * 150) | 0},60,${0.85 * (1 - k)})`;
+          ctx.beginPath(); ctx.arc(f.x * T, f.y * T, r * (0.3 + k * 0.9), 0, 7); ctx.fill();
+          ctx.fillStyle = `rgba(60,60,60,${0.5 * (1 - k)})`;
+          ctx.beginPath(); ctx.arc(f.x * T + k * 6, f.y * T - k * 14, r * (0.2 + k * 0.6), 0, 7); ctx.fill();
+          ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(f.x * T, f.y * T, r * (0.5 + k * 1.5), 0, 7); ctx.stroke();
+        } else if (f.type === 'intercept') {
+          ctx.fillStyle = `rgba(255,255,220,${1 - k})`;
+          ctx.beginPath(); ctx.arc(f.x * T, (f.y - 0.5) * T, T * 0.3 * (1 + k * 2), 0, 7); ctx.fill();
+        } else if (f.type === 'aa_fire') {
+          ctx.strokeStyle = `rgba(255,240,120,${1 - k})`; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(f.x0 * T, f.y0 * T); ctx.lineTo(f.x1 * T, (f.y1 - 0.4) * T); ctx.stroke();
+        } else if (f.type === 'death') {
+          ctx.fillStyle = `rgba(90,90,90,${0.6 * (1 - k)})`;
+          ctx.beginPath(); ctx.arc(f.x * T, f.y * T - k * 8, T * 0.3 * (1 + k), 0, 7); ctx.fill();
+        } else if (f.type === 'launch') {
+          ctx.fillStyle = `rgba(220,220,220,${0.6 * (1 - k)})`;
+          ctx.beginPath(); ctx.arc(f.x * T, f.y * T, T * 0.4 * (1 + k * 1.5), 0, 7); ctx.fill();
+        }
+      }
+    }
+
+    // ---------- shapes ----------
+    hpBar(ctx, x, y, f) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 6, y - 1.5, 12, 3);
+      ctx.fillStyle = f > 0.6 ? '#5bd68a' : f > 0.3 ? '#f2c14e' : '#ff5b4b'; ctx.fillRect(x - 6, y - 1.5, 12 * Math.max(0, f), 3);
+    }
+    rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    star(ctx, x, y, R, r) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r : R; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      ctx.closePath();
+    }
+  }
+
+  IH.Renderer = Renderer;
+})();
+
+</script>
+  <script>
+// หน้าจอและการควบคุม: แถบทรัพยากร แผงเมนู การแตะ/ลาก/ซูมแผนที่ ทุกปุ่มส่ง "คำสั่ง" ไปที่เกม
+(function () {
+  'use strict';
+  const IH = window.IH, C = IH.CONTENT, T = IH.T;
+  const BL = C.buildings, UN = C.units, WP = C.weapons, RS = C.resources;
+  const $ = (s) => document.querySelector(s);
+  const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+
+  class UI {
+    constructor(app) {
+      this.app = app;
+      this.top = $('#top'); this.panel = $('#panel'); this.tabs = $('#tabs');
+      this.toasts = $('#toasts'); this.tip = $('#tip'); this.modal = $('#modal'); this.modebar = $('#modebar');
+      this.tab = null; this.sig = ''; this.lastToast = {};
+      this.tabs.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-tab]');
+        if (!b) return;
+        this.tab = this.tab === b.dataset.tab ? null : b.dataset.tab;
+        this.sig = ''; this.refresh();
+      });
+      this.panel.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) this.act(b.dataset.act); });
+      this.top.addEventListener('click', (e) => { const b = e.target.closest('[data-speed]'); if (b) { this.app.speed = +b.dataset.speed; this.renderTop(); } });
+      this.modebar.addEventListener('click', () => this.setMode(null));
+      this.modal.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act); });
+      this.bindInput();
+      addEventListener('keydown', (e) => this.key(e));
+      setInterval(() => this.refresh(), 250);
+    }
+    get game() { return this.app.game; }
+    get R() { return this.app.renderer; }
+    get me() { return this.game.G.countries[this.game.G.player]; }
+
+    attach(game) {
+      game.on('notify', (n) => { if (n.c === -1 || n.c === game.G.player) this.toast(n.text, n.kind); });
+      game.on('request', (r) => { if (r.to === game.G.player) this.showRequest(r); });
+      game.on('gameover', (e) => this.showGameOver(e));
+      this.tab = null; this.sig = ''; this.setMode(null); this.refresh();
+    }
+
+    // ---------- modes ----------
+    setMode(m) {
+      this.mode = m; this.R.mode = m; this.R.box = null;
+      if (!m) { this.modebar.style.display = 'none'; }
+      else {
+        const txt = m.kind === 'build' ? 'แตะดินแดนเราเพื่อสร้าง ' + BL[m.type].name
+          : m.kind === 'launch' ? 'แตะเป้าหมายเพื่อยิง' + WP[m.weapon].name
+            : 'ลากเพื่อเลือกหน่วย';
+        this.modebar.textContent = txt + '  ✕';
+        this.modebar.style.display = 'block';
+      }
+      this.sig = '';
+    }
+
+    // ---------- actions ----------
+    act(a) {
+      const [k, v, w] = a.split(':');
+      if (k === 'start') return this.app.startFromForm();
+      if (k === 'load') return this.app.load();
+      if (k === 'close') return this.closeModal();
+      if (k === 'continue') return this.app.continueGame();
+      if (k === 'help') return this.app.showHelp();
+      if (!this.game) return;
+      const g = this.game, p = g.G.player;
+      const run = (type, args) => { g.issue(p, type, args); g.flush(); this.sig = ''; this.refresh(); };
+      switch (k) {
+        case 'build': this.setMode(this.mode && this.mode.type === v ? null : { kind: 'build', type: v }); break;
+        case 'cancel': this.setMode(null); break;
+        case 'train': run('train', { type: v }); break;
+        case 'selall': this.R.selected = new Set(g.unitsOf(p).map((u) => u.id)); this.sig = ''; break;
+        case 'selidle': this.R.selected = new Set(g.unitsOf(p).filter((u) => !u.path).map((u) => u.id)); this.sig = ''; break;
+        case 'box': this.setMode({ kind: 'box' }); break;
+        case 'desel': this.R.selected.clear(); this.sig = ''; break;
+        case 'stop': run('stop', { ids: [...this.R.selected] }); break;
+        case 'launch': this.setMode({ kind: 'launch', weapon: v }); break;
+        case 'war': run('war', { target: +v }); break;
+        case 'peace': run('peace', { target: +v }); break;
+        case 'focus': { const co = g.G.countries[+v]; if (co.capital >= 0) this.R.centerOn(co.capital); break; }
+        case 'answer': run('answer', { id: +v, yes: w === '1' }); this.closeModal(); break;
+        case 'save': this.app.save(); break;
+        case 'new': this.app.showStart(); break;
+      }
+      this.refresh();
+    }
+
+    // ---------- map input ----------
+    bindInput() {
+      const cv = $('#map');
+      const pts = new Map();
+      let down = null, moved = false, pinch = null;
+      cv.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (!this.game) return;
+        const w = this.R.s2w(e.clientX, e.clientY);
+        if (this.R.selected.size) this.orderMove(this.game.tileOf(w.x / T, w.y / T));
+      });
+      cv.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return;
+        cv.setPointerCapture(e.pointerId);
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 1) { down = { x: e.clientX, y: e.clientY, shift: e.shiftKey }; moved = false; }
+        if (pts.size === 2) {
+          const [a, b] = [...pts.values()];
+          pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; moved = true; this.R.box = null;
+        }
+        this.hideTip();
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!this.game) return;
+        const w = this.R.s2w(e.clientX, e.clientY);
+        this.R.hover = e.pointerType === 'mouse' || pts.size ? this.game.tileOf(w.x / T, w.y / T) : this.R.hover;
+        if (!pts.has(e.pointerId)) return;
+        const prev = pts.get(e.pointerId);
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 2 && pinch) {
+          const [a, b] = [...pts.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          this.R.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch.d);
+          this.R.pan((e.clientX - prev.x) / 2, (e.clientY - prev.y) / 2);
+          pinch.d = d;
+          return;
+        }
+        if (!down) return;
+        if (!moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) moved = true;
+        if (!moved) return;
+        if (this.mode && this.mode.kind === 'box') this.R.box = { x0: down.x, y0: down.y, x1: e.clientX, y1: e.clientY };
+        else this.R.pan(e.clientX - prev.x, e.clientY - prev.y);
+      });
+      const up = (e) => {
+        if (!pts.has(e.pointerId)) return;
+        pts.delete(e.pointerId);
+        if (pts.size === 0) {
+          if (this.R.box) this.finishBox();
+          else if (down && !moved && !pinch) this.tap(e.clientX, e.clientY, down.shift || e.shiftKey);
+          down = null; pinch = null;
+        }
+      };
+      cv.addEventListener('pointerup', up);
+      cv.addEventListener('pointercancel', up);
+      cv.addEventListener('wheel', (e) => { e.preventDefault(); this.R.zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    }
+
+    finishBox() {
+      const b = this.R.box, g = this.game, p = g.G.player;
+      const a = this.R.s2w(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1)), c = this.R.s2w(Math.max(b.x0, b.x1), Math.max(b.y0, b.y1));
+      this.R.selected = new Set(g.unitsOf(p).filter((u) => u.x * T >= a.x && u.x * T <= c.x && u.y * T >= a.y && u.y * T <= c.y).map((u) => u.id));
+      this.setMode(null);
+      this.toast('เลือก ' + this.R.selected.size + ' หน่วย แตะแผนที่เพื่อสั่งเดิน', 'info');
+    }
+
+    pickUnit(x, y, r) {
+      let best = null, bd = r * r;
+      const p = this.game.G.player;
+      for (const u of this.game.G.units) {
+        const d = (u.x - x) ** 2 + (u.y - y) ** 2 - (u.owner === p ? 0.05 : 0);
+        if (d < bd) { bd = d; best = u; }
+      }
+      return best;
+    }
+
+    orderMove(tile) {
+      const g = this.game, p = g.G.player;
+      g.issue(p, 'move', { ids: [...this.R.selected], tile }); g.flush();
+      this.R.marker = { x: g.cx(tile), y: g.cy(tile), t0: performance.now() };
+    }
+
+    tap(sx, sy, shift) {
+      const g = this.game; if (!g) return;
+      const p = g.G.player, w = this.R.s2w(sx, sy);
+      const tile = g.tileOf(w.x / T, w.y / T);
+      this.R.hover = tile;
+      const m = this.mode;
+      if (m && m.kind === 'build') { g.issue(p, 'build', { type: m.type, tile }); g.flush(); this.sig = ''; return; }
+      if (m && m.kind === 'launch') { g.issue(p, 'launch', { kind: m.weapon, tile }); g.flush(); this.sig = ''; return; }
+      const u = this.pickUnit(w.x / T, w.y / T, Math.min(1.2, Math.max(0.5, 12 / this.R.cam.z / T)));
+      if (u && u.owner === p) {
+        if (!shift && !this.R.selected.has(u.id)) this.R.selected.clear();
+        if (this.R.selected.has(u.id) && shift) this.R.selected.delete(u.id); else this.R.selected.add(u.id);
+        this.sig = '';
+        return;
+      }
+      if (this.R.selected.size) { this.orderMove(tile); return; }
+      this.showTip(sx, sy, tile, u);
+    }
+
+    key(e) {
+      if (!this.game || e.target.tagName === 'INPUT') return;
+      if (e.key === ' ') { this.app.speed = this.app.speed ? 0 : 1; this.renderTop(); e.preventDefault(); }
+      else if (e.key === '1' || e.key === '2' || e.key === '3') { this.app.speed = [1, 2, 4][+e.key - 1]; this.renderTop(); }
+      else if (e.key === 'Escape') { this.setMode(null); this.R.selected.clear(); }
+      else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.act('selall'); }
+    }
+
+    // ---------- tooltip ----------
+    showTip(sx, sy, tile, unit) {
+      const g = this.game, G = g.G;
+      if (G.terrain[tile] === 0) { this.hideTip(); return; }
+      const o = G.owner[tile];
+      let h = `<b>${o >= 0 ? G.countries[o].name : 'ดินแดนว่าง'}</b><br>${C.terrains[G.terrain[tile]].name}`;
+      if (G.deposit[tile]) h += ' · แหล่ง' + (G.deposit[tile] === 1 ? 'แร่โลหะ' : 'น้ำมัน');
+      const ci = G.cityAt[tile];
+      if (ci >= 0) { const c = G.cities[ci]; h += `<br>${c.capital ? '⭐ เมืองหลวง ' : '🏙️ เมือง '}${c.name} (${Math.round(c.hp)}%)`; }
+      const b = G.buildings[G.bldAt[tile]];
+      if (b) h += `<br>🏗️ ${BL[b.type].name} ${b.progress < 1 ? '(กำลังสร้าง ' + Math.floor(b.progress * 100) + '%)' : ''} HP ${Math.round(b.hp)}/${BL[b.type].hp}`;
+      if (unit) h += `<br>🪖 ${UN[unit.type].name} ของ ${G.countries[unit.owner].name} HP ${Math.round(unit.hp)}`;
+      if (o >= 0 && o !== G.player) h += `<br><span class="hint">${g.atWar(G.player, o) ? 'อยู่ในสงครามกับเรา' : 'สงบ'}</span>`;
+      this.tip.innerHTML = h;
+      this.tip.style.display = 'block';
+      this.tip.style.left = Math.min(sx + 12, innerWidth - 250) + 'px';
+      this.tip.style.top = Math.min(sy + 12, innerHeight - 160) + 'px';
+      clearTimeout(this.tipT); this.tipT = setTimeout(() => this.hideTip(), 4000);
+    }
+    hideTip() { this.tip.style.display = 'none'; }
+
+    toast(text, kind) {
+      const now = performance.now();
+      if (this.lastToast[text] && now - this.lastToast[text] < 2500) return;
+      this.lastToast[text] = now;
+      const d = document.createElement('div');
+      d.className = 'toast ' + (kind || '');
+      d.textContent = text;
+      this.toasts.prepend(d);
+      while (this.toasts.children.length > (innerWidth < 600 ? 3 : 5)) this.toasts.lastChild.remove();
+      setTimeout(() => d.remove(), 5000);
+    }
+
+    // ---------- modals ----------
+    openModal(html) { this.modal.innerHTML = '<div class="box">' + html + '</div>'; this.modal.classList.remove('hidden'); }
+    closeModal() { this.modal.classList.add('hidden'); }
+    get blocking() { return !this.modal.classList.contains('hidden'); }
+    showRequest(r) {
+      const G = this.game.G, from = G.countries[r.from];
+      this.openModal(`<h2>🕊️ ข้อเสนอสันติภาพ</h2><p><b style="color:${from.color}">${from.name}</b> ขอยุติสงครามกับเรา ถ้ายอมรับจะสงบศึก 30 วันและทหารในดินแดนอีกฝ่ายจะถอนกลับ</p>
+        <div class="row"><button class="good" data-act="answer:${r.id}:1">ยอมรับ</button><button class="danger" data-act="answer:${r.id}:0">ปฏิเสธ</button></div>`);
+    }
+    showGameOver(e) {
+      const G = this.game.G;
+      const title = e.result === 'win' ? '🏆 ชัยชนะ!' : e.result === 'lose' ? '💀 พ่ายแพ้' : 'จบเกม';
+      const msg = e.result === 'win' ? 'ทุกประเทศยอมแพ้ต่อเราแล้ว' : e.result === 'lose' ? 'เมืองหลวงของเราถูกยึด' : (e.winner >= 0 ? G.countries[e.winner].name + ' ครองแผ่นดิน' : '');
+      this.openModal(`<h1>${title}</h1><p>${msg} (วันที่ ${G.day})</p><div class="row"><button class="good" data-act="new">เล่นใหม่</button><button data-act="close">ดูแผนที่ต่อ</button></div>`);
+    }
+
+    // ---------- rendering of HUD ----------
+    refresh() {
+      if (!this.game) return;
+      for (const id of [...this.R.selected]) if (!this.game.G.units.some((u) => u.id === id)) this.R.selected.delete(id);
+      this.renderTop();
+      document.documentElement.style.setProperty('--top', this.top.offsetHeight + 'px');
+      this.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
+      if (!this.tab) { this.panel.classList.remove('open'); return; }
+      this.panel.classList.add('open');
+      const html = this['tab_' + this.tab]();
+      if (html !== this.sig) { this.sig = html; this.panel.innerHTML = html; }
+    }
+
+    renderTop() {
+      const g = this.game, G = g.G, me = this.me;
+      let h = `<span class="who"><span class="flag" style="background:${me.color}"></span><b>${me.name}</b></span>`;
+      for (const k in RS) {
+        const inc = me.income[k] || 0;
+        h += `<span class="res ${me.shortage[k] ? 'short' : ''}" title="${RS[k].name}">${RS[k].icon} ${fmt(me.res[k])} <small class="${inc < 0 ? 'neg' : ''}">${inc >= 0 ? '+' : ''}${Math.round(inc)}</small></span>`;
+      }
+      const wars = G.countries.filter((c) => g.atWar(G.player, c.id)).length;
+      h += `<span class="res">📅 วันที่ ${G.day}</span>`;
+      if (wars) h += `<span class="res war">⚔️ ${wars}</span>`;
+      h += '<span class="speed">';
+      for (const [s, l] of [[0, '⏸'], [1, '▶'], [2, '▶▶'], [4, '▶▶▶']]) h += `<button data-speed="${s}" class="${this.app.speed === s ? 'on' : ''}">${l}</button>`;
+      h += '</span>';
+      if (h !== this.topSig) { this.topSig = h; this.top.innerHTML = h; }
+    }
+
+    costHtml(cost) {
+      const r = this.me.res;
+      return Object.entries(cost).map(([k, v]) => `<span class="${r[k] < v ? 'no' : ''}">${RS[k].icon}${v}</span>`).join(' ');
+    }
+
+    tab_build() {
+      let h = '<div class="hint">เลือกอาคาร แล้วแตะบนดินแดนของเรา (แตะได้หลายจุดติดกัน) · แตะอาคารเดิมอีกครั้งเพื่อเลิกเลือก</div><div class="grid">';
+      for (const [k, d] of Object.entries(BL)) {
+        const on = this.mode && this.mode.kind === 'build' && this.mode.type === k;
+        const n = this.game.buildingsOf(this.game.G.player, k).length;
+        h += `<button class="card ${on ? 'on' : ''}" data-act="build:${k}"><b>${d.name}${n ? ' ×' + n : ''}</b><span class="cost">${this.costHtml(d.cost)} · ${d.time} วัน</span><div class="hint">${d.desc}</div></button>`;
+      }
+      return h + '</div>';
+    }
+
+    tab_army() {
+      const g = this.game, p = g.G.player, me = this.me;
+      const us = g.unitsOf(p);
+      const cnt = { INFANTRY: 0, TANK: 0 };
+      for (const u of us) cnt[u.type]++;
+      const q = me.queue.filter((x) => UN[x.type]);
+      let h = `<div class="row"><b>กองทัพ</b> ทหารราบ ${cnt.INFANTRY} · รถถัง ${cnt.TANK} · ในคิว ${q.length} · เลือกอยู่ ${this.R.selected.size}</div><div class="grid">`;
+      for (const [k, d] of Object.entries(UN)) {
+        const ok = g.buildingsOf(p, d.from, true).length > 0;
+        h += `<button class="card" data-act="train:${k}" ${ok ? '' : 'disabled'}><b>ฝึก${d.name}</b><span class="cost">${this.costHtml(d.cost)} · ${d.time} วัน</span><div class="hint">${ok ? `พลัง ${d.atk} · HP ${d.hp} · ค่าเลี้ยง ${Object.entries(d.upkeep).map(([a, b]) => RS[a].icon + b).join(' ')}/วัน` : 'ต้องมี' + BL[d.from].name}</div></button>`;
+      }
+      h += `</div><div class="row"><button data-act="selall">เลือกทั้งหมด</button><button data-act="selidle">เลือกที่ว่าง</button><button data-act="box">ลากเลือก</button><button data-act="desel">ยกเลิกเลือก</button><button data-act="stop">หยุด</button></div>
+        <div class="hint">แตะหน่วยของเราเพื่อเลือก แล้วแตะแผนที่เพื่อสั่งเดิน · คอมพิวเตอร์: คลิกขวาเพื่อสั่งเดิน, Shift+คลิกเลือกหลายหน่วย · เดินเข้าดินแดนศัตรูที่อยู่ในสงครามเพื่อยึด ยึดเมืองหลวงได้ = ประเทศนั้นยอมแพ้</div>`;
+      return h;
+    }
+
+    tab_strike() {
+      const g = this.game, p = g.G.player, me = this.me;
+      let h = '<div class="grid">';
+      for (const [k, d] of Object.entries(WP)) {
+        const ok = g.buildingsOf(p, d.from, true).length > 0;
+        const q = me.queue.filter((x) => x.type === k).length;
+        h += `<div class="card"><b>${d.name}: ${me.stock[k]} ลูก${q ? ' (+' + q + ' กำลังผลิต)' : ''}</b>
+          <div class="hint">ระยะ ${d.range} ช่อง · ความเสียหาย ${d.dmg} · รัศมี ${d.radius}</div>
+          <div class="row"><button data-act="train:${k}" ${ok ? '' : 'disabled'}>ผลิต <span class="cost">${this.costHtml(d.cost)}</span></button>
+          <button class="danger" data-act="launch:${k}" ${me.stock[k] > 0 ? '' : 'disabled'}>ยิง</button></div>
+          ${ok ? '' : '<div class="hint">ต้องมี' + BL[d.from].name + '</div>'}</div>`;
+      }
+      const aa = g.buildingsOf(p, 'AA', true).length;
+      h += `</div><div class="hint">ยิงได้เฉพาะดินแดนของประเทศที่อยู่ในสงครามกับเรา · ระบบต่อต้านอากาศยานของเรา: ${aa} ฐาน (วงสีฟ้า) · ของศัตรูแสดงเป็นวงสีแดงตอนเล็งเป้า</div>`;
+      return h;
+    }
+
+    tab_diplo() {
+      const g = this.game, G = g.G, p = G.player;
+      let h = '<table>';
+      const myStr = g.strength(p);
+      for (const co of G.countries) {
+        if (co.id === p) continue;
+        const war = g.atWar(p, co.id), truce = G.truce[p * G.N + co.id] > G.day;
+        const s = g.strength(co.id), ratio = Math.min(1, s / (s + myStr));
+        const status = !co.alive ? '<span class="tag">ล่มสลาย</span>' : war ? '<span class="tag war">สงคราม</span>' : truce ? `<span class="tag truce">สงบศึกถึงวัน ${G.truce[p * G.N + co.id]}</span>` : '<span class="tag">สงบ</span>';
+        const nb = g.neighbors(p, co.id) ? ' · ติดชายแดน' : '';
+        h += `<tr><td><span class="flag" style="background:${co.color}"></span> <a data-act="focus:${co.id}">${co.name}</a><div class="hint">กำลังทหารเทียบเรา${nb}</div><div class="bar"><i style="width:${(ratio * 100) | 0}%;background:${co.color}"></i></div></td>
+          <td>${status}</td><td style="text-align:right">${co.alive ? (war ? `<button class="good" data-act="peace:${co.id}">ขอสันติภาพ</button>` : `<button class="danger" data-act="war:${co.id}" ${truce ? 'disabled' : ''}>ประกาศสงคราม</button>`) : ''}</td></tr>`;
+      }
+      return h + '</table><div class="hint">AI จะยอมเจรจาเมื่อตัวเองเสียเปรียบหรือรบกันนานแล้ว · แตะชื่อประเทศเพื่อเลื่อนกล้องไปดู</div>';
+    }
+
+    tab_menu() {
+      const has = !!this.app.hasSave();
+      return `<div class="row"><button data-act="save">💾 บันทึกเกม</button><button data-act="load" ${has ? '' : 'disabled'}>📂 โหลดเกม</button><button data-act="new">🆕 เกมใหม่ / เมนูหลัก</button><button data-act="help">❓ วิธีเล่น</button></div>
+        <div class="hint" style="line-height:1.7">
+        <b>วิธีเล่น</b><br>
+        • สร้างฟาร์ม เหมือง บ่อน้ำมัน และโรงงาน เพื่อให้มีรายได้ (แถบบนแสดงยอดคงเหลือและรายรับต่อวัน)<br>
+        • ทหารราบและรถถังมีค่าเลี้ยงดูทุกวัน ถ้าทรัพยากรหมด ทหารจะเสียพลังชีวิต<br>
+        • ประกาศสงครามในแท็บการทูต แล้วส่งทหารเข้าไปยึดดินแดน พื้นที่ที่ถูกตัดขาดจากเมืองหลวงจะแตกเอง<br>
+        • ใช้โดรนและขีปนาวุธโจมตีกองทัพและอาคารศัตรู ระบบต่อต้านอากาศยานช่วยสกัดได้<br>
+        • ยึดเมืองหลวงศัตรูได้ ประเทศนั้นจะยอมแพ้ทั้งประเทศ · ชนะเมื่อเหลือเราประเทศเดียว<br>
+        • ปุ่มลัด: Space หยุด/เล่น, 1-3 ความเร็ว, Esc ยกเลิก, ล้อเมาส์ซูม, ลากเพื่อเลื่อนแผนที่</div>`;
+    }
+  }
+
+  IH.UI = UI;
+})();
+
+</script>
+  <script>
+// จุดเริ่มเกม: หน้าตั้งค่า, ลูปเวลา (fixed step), บันทึก/โหลด, บันทึกอัตโนมัติ
+(function () {
+  'use strict';
+  const IH = window.IH, C = IH.CONTENT;
+  const SAVE_KEY = 'ironhorizon.save.v1';
+  const AUTO_KEY = 'ironhorizon.autosave.v1';
+  const SEEN_HELP = 'ironhorizon.help.seen';
+  const params = new URLSearchParams(location.search);
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  };
+  const saveInfo = (s) => { try { const m = /"day":(\d+)/.exec(s.slice(-4000)) || /"day":(\d+)/.exec(s); return m ? +m[1] : '?'; } catch (e) { return '?'; } };
+
+  const app = (IH.app = {
+    game: null, renderer: null, ui: null, speed: 1, acc: 0, last: performance.now(), lastAuto: -1,
+
+    init() {
+      this.renderer = new IH.Renderer(document.getElementById('map'));
+      this.ui = new IH.UI(this);
+      if (params.has('ai') || params.has('seed')) {
+        this.newGame({
+          seed: params.has('seed') ? IH.hashString(params.get('seed')) : (Math.random() * 1e9) | 0,
+          w: 120, h: 80, countries: +(params.get('n') || 6), player: 0, allAi: params.has('ai'), difficulty: params.get('d') || 'normal',
+        });
+      } else this.showStart();
+      // พับแอป/สลับแท็บ = บันทึกอัตโนมัติ
+      document.addEventListener('visibilitychange', () => { if (document.hidden) this.autosave(); });
+      addEventListener('pagehide', () => this.autosave());
+      requestAnimationFrame((t) => this.loop(t));
+    },
+
+    newGame(opts) {
+      const G = IH.generateWorld(opts);
+      const g = new IH.Game(G);
+      g.setupStart();
+      this.attach(g);
+      this.speed = 1;
+      this.ui.toast('ยินดีต้อนรับผู้นำแห่ง ' + G.countries[G.player].name + ' ⭐ คือเมืองหลวงของเรา', 'good');
+      if (!store.get(SEEN_HELP) && !opts.allAi) { store.set(SEEN_HELP, '1'); this.showHelp(); }
+    },
+
+    attach(g) {
+      this.game = g;
+      this.renderer.setGame(g);
+      this.ui.attach(g);
+      const cap = g.G.countries[g.G.player].capital;
+      this.renderer.centerOn(cap >= 0 ? cap : 0, Math.max(this.renderer.minZoom(), Math.min(1.6, Math.max(0.8, innerWidth / 800))));
+      this.acc = 0; this.lastAuto = g.G.day;
+    },
+
+    showStart() {
+      const seed = Math.random().toString(36).slice(2, 8);
+      const auto = store.get(AUTO_KEY), man = store.get(SAVE_KEY);
+      const opt = (v, l, sel) => `<option value="${v}" ${sel ? 'selected' : ''}>${l}</option>`;
+      this.ui.openModal(`<h1>IRON HORIZON</h1><div class="hint">สงครามโดรนและแผนที่ยุทธศาสตร์ · เล่นออฟไลน์กับ AI</div>
+        ${auto || man ? `<div class="row" style="margin-top:14px">${auto ? `<button class="good" data-act="continue">▶ เล่นต่อ (วันที่ ${saveInfo(auto)})</button>` : ''}${man ? `<button data-act="load">📂 โหลดที่บันทึกไว้ (วันที่ ${saveInfo(man)})</button>` : ''}</div>` : ''}
+        <label>ระดับความยาก</label><select id="f-diff">${Object.entries(C.difficulty).map(([k, d]) => opt(k, d.name, k === 'normal')).join('')}</select>
+        <label>ขนาดแผนที่</label><select id="f-size">${opt('90x60', 'เล็ก (เกมสั้น)')}${opt('120x80', 'กลาง', 1)}${opt('160x100', 'ใหญ่')}</select>
+        <label>จำนวนประเทศ</label><select id="f-n">${[3, 4, 5, 6, 7, 8].map((n) => opt(n, n + ' ประเทศ', n === 6)).join('')}</select>
+        <label>รหัสแผนที่ (ใส่รหัสเดิมจะได้แผนที่เดิม)</label><input id="f-seed" value="${seed}">
+        <div class="row" style="margin-top:16px"><button class="good" data-act="start">🆕 เริ่มเกมใหม่</button><button data-act="help">❓ วิธีเล่น</button>${this.game && !this.game.over ? '<button data-act="close">กลับเข้าเกม</button>' : ''}</div>`);
+    },
+
+    showHelp() {
+      this.ui.openModal(`<h2>วิธีเล่น</h2><div class="help">
+        <p><b>เป้าหมาย:</b> ยึดเมืองหลวง (⭐) ของทุกประเทศ ยึดเมืองหลวงได้ประเทศนั้นยอมแพ้ทั้งประเทศ ถ้าเมืองหลวงเราถูกยึดคือแพ้</p>
+        <p><b>1. เศรษฐกิจ</b> 🏗️ สร้างฟาร์ม (อาหาร) เหมืองบนจุดเพชรสีเทา (โลหะ) บ่อน้ำมันบนหยดสีดำ และโรงงาน (เงิน) ดูรายรับต่อวันได้ที่แถบบน</p>
+        <p><b>2. กองทัพ</b> 🪖 ฝึกทหารราบที่ค่ายทหาร รถถังที่โรงงานอาวุธ ทหารต้องกินอาหารและใช้เงินทุกวัน ถ้าขาด ทหารจะอ่อนแรง</p>
+        <p><b>3. สั่งการ</b> แตะหน่วยของเราเพื่อเลือก (หรือกด "เลือกทั้งหมด") แล้วแตะจุดหมายบนแผนที่ คอมพิวเตอร์ใช้คลิกขวาสั่งเดิน</p>
+        <p><b>4. สงคราม</b> 🤝 ประกาศสงครามในแท็บการทูต แล้วเดินทัพเข้าไปยึดดินแดน พื้นที่ที่ถูกล้อมจนตัดขาดจากเมืองหลวงจะแตกเอง</p>
+        <p><b>5. โจมตีทางอากาศ</b> 🚀 สร้างฐานโดรน/ฐานขีปนาวุธ ผลิตอาวุธ แล้วแตะเป้าหมายในดินแดนศัตรู สร้างระบบต่อต้านอากาศยานไว้ป้องกันการโจมตีจากศัตรู</p>
+        <p><b>ควบคุมแผนที่:</b> ลากเพื่อเลื่อน, ถ่างสองนิ้วหรือหมุนล้อเมาส์เพื่อซูม, ▶▶ เร่งเวลา, ⏸ หยุดเวลา (ยังสั่งงานได้ตอนหยุด)</p>
+        <p class="hint">เกมบันทึกอัตโนมัติทุก 20 วันและตอนพับแอป ไม่ต้องใช้อินเทอร์เน็ต</p></div>
+        <div class="row"><button class="good" data-act="close">เข้าใจแล้ว เริ่มเล่น</button></div>`);
+    },
+
+    startFromForm() {
+      const s = document.getElementById('f-seed').value.trim() || 'world';
+      const [w, h] = document.getElementById('f-size').value.split('x').map(Number);
+      const n = +document.getElementById('f-n').value;
+      const difficulty = document.getElementById('f-diff').value;
+      this.ui.closeModal();
+      this.newGame({ seed: IH.hashString(s), w, h, countries: n, player: 0, difficulty });
+    },
+
+    hasSave() { return !!store.get(SAVE_KEY); },
+    save() {
+      if (!this.game) return;
+      if (store.set(SAVE_KEY, IH.serialize(this.game.G))) this.ui.toast('บันทึกเกมแล้ว (วันที่ ' + this.game.G.day + ')', 'good');
+      else this.ui.toast('บันทึกไม่สำเร็จ (พื้นที่เก็บข้อมูลของเบราว์เซอร์ไม่พร้อม)', 'bad');
+    },
+    autosave() {
+      const g = this.game;
+      if (!g || g.over || g.G.countries[g.G.player].ai) return;
+      store.set(AUTO_KEY, IH.serialize(g.G));
+      this.lastAuto = g.G.day;
+    },
+    loadKey(key) {
+      try {
+        const s = store.get(key);
+        if (!s) return this.ui.toast('ยังไม่มีเกมที่บันทึกไว้', 'bad');
+        this.ui.closeModal();
+        this.attach(new IH.Game(IH.deserialize(s)));
+        this.speed = 1;
+        this.ui.toast('โหลดเกมแล้ว (วันที่ ' + this.game.G.day + ')', 'good');
+      } catch (e) { this.ui.toast('โหลดไม่สำเร็จ: ' + e.message, 'bad'); }
+    },
+    load() { this.loadKey(SAVE_KEY); },
+    continueGame() { this.loadKey(AUTO_KEY); },
+
+    loop(now) {
+      const dt = Math.min(0.25, (now - this.last) / 1000);
+      this.last = now;
+      const g = this.game;
+      if (g && this.speed > 0 && !g.over && !this.ui.blocking) {
+        this.acc += dt * this.speed;
+        let n = 0;
+        while (this.acc >= IH.STEP && n < 40) { g.step(); this.acc -= IH.STEP; n++; }
+        if (n >= 40) this.acc = 0;
+        if (g.G.day - this.lastAuto >= 20) this.autosave();
+      }
+      this.renderer.draw(now);
+      requestAnimationFrame((t) => this.loop(t));
+    },
+  });
+
+  addEventListener('DOMContentLoaded', () => app.init());
+})();
+
+</script>
+</body>
+</html>

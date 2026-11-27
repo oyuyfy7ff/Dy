@@ -49,5 +49,13 @@
     },
 
     start: { money: 1500, food: 120, metal: 60, oil: 30 },
+
+    // ระดับความยาก: ปรับเฉพาะ AI
+    // units = ตัวคูณขนาดกองทัพ, warDay = วันแรกที่ AI จะบุกผู้เล่นได้, warMul = ต้องแข็งกว่าผู้เล่นกี่เท่าจึงจะบุก, income = ตัวคูณรายได้เงิน
+    difficulty: {
+      easy: { name: 'ง่าย', units: 0.5, warDay: 110, warMul: 1.6, income: 0.8 },
+      normal: { name: 'ปกติ', units: 1, warDay: 50, warMul: 1.1, income: 1 },
+      hard: { name: 'ยาก', units: 1.25, warDay: 25, warMul: 0.9, income: 1.2 },
+    },
   };
 })();

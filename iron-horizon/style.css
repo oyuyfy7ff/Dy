@@ -4,7 +4,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
-  font-family: "Kanit", system-ui, "Noto Sans Thai", Tahoma, sans-serif; user-select: none; -webkit-user-select: none; }
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; user-select: none; -webkit-user-select: none; }
 #map { position: fixed; inset: 0; touch-action: none; display: block; }
 
 #top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
@@ -73,3 +73,4 @@ td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: mid
   .toast { font-size: 12px; padding: 4px 8px; }
   #tabs button { font-size: 13px; }
 }
+.help p { margin: 8px 0; line-height: 1.55; font-size: 14px; }

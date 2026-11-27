@@ -357,7 +357,7 @@
           });
           if (!contested) {
             u.capT += STEP;
-            const need = G.cityAt[t] >= 0 ? 2.5 : 0.3;
+            const need = G.cityAt[t] >= 0 ? (G.cities[G.cityAt[t]].capital ? 6 : 2.5) : 0.3;
             if (u.capT >= need) {
               u.capT = 0;
               this.captureTile(t, u.owner);
@@ -527,6 +527,7 @@
         if (d.upkeep) for (const k in d.upkeep) inc[k] -= d.upkeep[k];
       }
       for (const u of G.units) if (u.owner === c) { const up = UN[u.type].upkeep; for (const k in up) inc[k] -= up[k]; }
+      if (co.ai && inc.money > 0 && !G.countries[G.player].ai) inc.money *= (C.difficulty[G.difficulty] || C.difficulty.normal).income;
       const was = co.shortage || {};
       co.shortage = {};
       for (const k of RES) {

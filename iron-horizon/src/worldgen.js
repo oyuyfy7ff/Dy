@@ -171,7 +171,7 @@
     }));
 
     return {
-      version: 1, seed, W, H, N: NC, player: opts.player,
+      version: 1, seed, W, H, N: NC, player: opts.player, difficulty: opts.difficulty || 'normal',
       terrain, elev, deposit, owner, cityAt, bldAt: new Int32Array(N).fill(-1),
       countries, cities, buildings: {}, units: [], projectiles: [],
       war: new Uint8Array(NC * NC), truce: new Int32Array(NC * NC), warStart: new Int32Array(NC * NC),
