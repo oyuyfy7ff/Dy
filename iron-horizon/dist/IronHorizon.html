@@ -714,7 +714,7 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
       this.queue = [];
       this.h = {};
       this.over = G.over || null;
-      this.terrDirty = false;
+      this.terrDirty = false; this.terrFull = false; this.dirtyTiles = [];
       this.refreshCaches();
     }
 
@@ -974,7 +974,7 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
       const G = this.G;
       G.step++;
       if (G.step % IH.DAY_STEPS === 0) this.dayTick();
-      if (this.terrDirty) { this.terrDirty = false; this.emit('territory'); }
+      if (this.terrDirty) { const tl = this.terrFull ? null : this.dirtyTiles; this.terrDirty = false; this.terrFull = false; this.dirtyTiles = []; this.emit('territory', tl); }
       G.rngState = this.rng.getState();
     }
 
@@ -1145,7 +1145,7 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
       const G = this.G, prev = G.owner[t];
       if (prev === c) return;
       G.owner[t] = c;
-      this.terrDirty = true;
+      this.terrDirty = true; this.dirtyTiles.push(t);
       const b = G.buildings[G.bldAt[t]];
       if (b) b.owner = c;
       const ci = G.cityAt[t];
@@ -1167,7 +1167,7 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
       for (const p of G.projectiles) if (p.owner === x) p.dead = true;
       for (let i = 0; i < N; i++) G.war[x * N + i] = G.war[i * N + x] = 0;
       G.pending = G.pending.filter((r) => r.from !== x && r.to !== x);
-      this.terrDirty = true;
+      this.terrDirty = true; this.terrFull = true;
       this.notify(-1, '🏳️ ' + co.name + ' ยอมแพ้! ดินแดนทั้งหมดตกเป็นของ ' + this.cname(by), by === this.player ? 'good' : x === this.player ? 'bad' : 'war');
       this.checkOver();
     }
@@ -1490,16 +1490,54 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
 
 </script>
   <script>
-// การวาดแผนที่แบบเลเยอร์ซ้อน: ภูมิประเทศ -> ดินแดน -> หลุมระเบิด -> อาคาร/เมือง -> หน่วย -> กระสุน -> เอฟเฟกต์ -> ป้ายชื่อ
+// การวาดแผนที่แบบเลเยอร์ซ้อน (สไตล์แผนที่จริง โค้งมน):
+// ภูมิประเทศ (เกลี่ยด้วย spline + แสงเงาตามความสูง) -> ดินแดน (ขอบโค้ง) -> หลุมระเบิด -> เมือง/อาคาร -> หน่วย -> กระสุน -> เอฟเฟกต์ -> ป้ายชื่อ
 (function () {
   'use strict';
-  const IH = window.IH, C = IH.CONTENT, T = IH.T, OS = 8;
+  const IH = window.IH, C = IH.CONTENT, T = IH.T;
+  const OS = 10; // พิกเซลภูมิประเทศต่อช่อง
+  const OT = 6; // พิกเซลดินแดนต่อช่อง
   const BL = C.buildings, UN = C.units, WP = C.weapons;
 
   const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-  const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${a})`; };
-  const dark = (h, f) => { const [r, g, b] = rgb(h); return `rgb(${(r * f) | 0},${(g * f) | 0},${(b * f) | 0})`; };
-  const BCOL = { FARM: '#d8c25a', MINE: '#8d9096', OILWELL: '#34363b', FACTORY: '#b5835a', BARRACKS: '#6f8250', ARMS: '#5b6673', AIRBASE: '#4a6378', SILO: '#6a557a', AA: '#8a4545' };
+  const shadeHex = (h, f) => { const [r, g, b] = rgb(h); const c = (v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f))); return `rgb(${c(r)},${c(g)},${c(b)})`; };
+  const BCOL = { FARM: '#c9a93a', MINE: '#7d8794', OILWELL: '#3c3f46', FACTORY: '#a8693f', BARRACKS: '#5f7a3e', ARMS: '#4f5d6c', AIRBASE: '#3f6f93', SILO: '#6a4f86', AA: '#9a3b3b' };
+
+  // น้ำหนัก spline 4 จุดต่อพิกเซลย่อย: cr = Catmull-Rom (ผ่านจุดจริง), bs = B-spline (เนียน)
+  function kernels(os) {
+    const out = [];
+    for (let s = 0; s < os; s++) {
+      const u = (s + 0.5) / os - 0.5, i0 = Math.floor(u), f = u - i0, f2 = f * f, f3 = f2 * f;
+      out.push({
+        o: i0 - 1,
+        cr: [(-f3 + 2 * f2 - f) / 2, (3 * f3 - 5 * f2 + 2) / 2, (-3 * f3 + 4 * f2 + f) / 2, (f3 - f2) / 2],
+        bs: [(1 - f) ** 3 / 6, (3 * f3 - 6 * f2 + 4) / 6, (-3 * f3 + 3 * f2 + 3 * f + 1) / 6, f3 / 6],
+      });
+    }
+    return out;
+  }
+  function upsample(src, W, H, os, kind, K) {
+    const OW = W * os, OH = H * os;
+    const tmp = new Float32Array(OW * H);
+    for (let y = 0; y < H; y++) {
+      const row = y * W;
+      for (let tx = 0; tx < W; tx++) for (let s = 0; s < os; s++) {
+        const k = K[s], w = k[kind];
+        let acc = 0;
+        for (let j = 0; j < 4; j++) { let xi = tx + k.o + j; xi = xi < 0 ? 0 : xi >= W ? W - 1 : xi; acc += w[j] * src[row + xi]; }
+        tmp[y * OW + tx * os + s] = acc;
+      }
+    }
+    const out = new Float32Array(OW * OH);
+    for (let ty = 0; ty < H; ty++) for (let s = 0; s < os; s++) {
+      const k = K[s], w = k[kind], oy = (ty * os + s) * OW;
+      const r = [0, 1, 2, 3].map((j) => { let yi = ty + k.o + j; yi = yi < 0 ? 0 : yi >= H ? H - 1 : yi; return yi * OW; });
+      for (let x = 0; x < OW; x++) out[oy + x] = w[0] * tmp[r[0] + x] + w[1] * tmp[r[1] + x] + w[2] * tmp[r[2] + x] + w[3] * tmp[r[3] + x];
+    }
+    return out;
+  }
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const lerp = (a, b, t) => a + (b - a) * t;
 
   class Renderer {
     constructor(cv) {
@@ -1523,22 +1561,20 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
       this.game = game; this.G = game.G;
       this.fx = []; this.decals = []; this.trails.clear(); this.selected.clear(); this.mode = null;
       this.buildTerrain();
-      this.terrCanvas = document.createElement('canvas');
-      this.terrCanvas.width = this.G.W * OS; this.terrCanvas.height = this.G.H * OS;
-      this.tctx = this.terrCanvas.getContext('2d');
-      this.terrDirty = true; this.lastTerr = 0;
-      game.on('territory', () => (this.terrDirty = true));
+      this.setupTerritory();
+      game.on('territory', (tiles) => this.markTerritory(tiles));
       game.on('fx', (e) => this.addFx(e));
     }
 
     // ---------- camera ----------
     minZoom() { return Math.min(this.vw / (this.G.W * T), this.vh / (this.G.H * T)) * 0.9; }
     clampCam() {
-      const z = this.cam.z, W = this.G.W * T, H = this.G.H * T;
-      this.cam.z = Math.max(this.minZoom(), Math.min(4, z));
-      const vw = this.vw / this.cam.z, vh = this.vh / this.cam.z;
-      this.cam.x = Math.max(-vw * 0.5, Math.min(W - vw * 0.5, this.cam.x));
-      this.cam.y = Math.max(-vh * 0.5, Math.min(H - vh * 0.5, this.cam.y));
+      const W = this.G.W * T, H = this.G.H * T;
+      this.cam.z = Math.max(this.minZoom(), Math.min(3, this.cam.z));
+      const vw = this.vw / this.cam.z, vh = this.vh / this.cam.z, m = 70 / this.cam.z;
+      // ไม่ให้เลื่อนเลยขอบแผนที่ (ยกเว้นระยะเผื่อแถบเมนู) ถ้าแผนที่เล็กกว่าจอให้อยู่กลาง
+      this.cam.x = vw >= W ? (W - vw) / 2 : Math.max(-m, Math.min(W - vw + m, this.cam.x));
+      this.cam.y = vh >= H ? (H - vh) / 2 : Math.max(-m, Math.min(H - vh + m, this.cam.y));
     }
     centerOn(t, z) {
       if (z) this.cam.z = z;
@@ -1548,7 +1584,7 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
     }
     zoomAt(sx, sy, f) {
       const w = this.s2w(sx, sy);
-      this.cam.z = Math.max(this.minZoom(), Math.min(4, this.cam.z * f));
+      this.cam.z = Math.max(this.minZoom(), Math.min(3, this.cam.z * f));
       this.cam.x = w.x - sx / this.cam.z; this.cam.y = w.y - sy / this.cam.z;
       this.clampCam();
     }
@@ -1556,18 +1592,14 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
     s2w(sx, sy) { return { x: sx / this.cam.z + this.cam.x, y: sy / this.cam.z + this.cam.y }; }
     w2s(wx, wy) { return { x: (wx - this.cam.x) * this.cam.z, y: (wy - this.cam.y) * this.cam.z }; }
 
-    // ---------- static layers ----------
+    // ---------- ภูมิประเทศ ----------
     buildTerrain() {
-      const G = this.G, W = G.W, H = G.H;
-      const c = document.createElement('canvas'); c.width = W * OS; c.height = H * OS;
-      const x = c.getContext('2d');
-      const img = x.createImageData(W * OS, H * OS), d = img.data;
-      const rng = IH.makeRng(G.seed ^ 0x9e3779b9);
-      // ระยะห่างจากชายฝั่ง (ใช้ทำน้ำตื้น)
-      const cd = new Uint8Array(W * H).fill(9);
+      const G = this.G, W = G.W, H = G.H, N = W * H;
+      const K = kernels(OS);
+      const cd = new Float32Array(N).fill(9);
       let frontier = [];
-      for (let t = 0; t < W * H; t++) if (G.terrain[t]) { cd[t] = 0; frontier.push(t); }
-      for (let k = 1; k < 6; k++) {
+      for (let t = 0; t < N; t++) if (G.terrain[t]) { cd[t] = 0; frontier.push(t); }
+      for (let k = 1; k < 9; k++) {
         const next = [];
         for (const t of frontier) {
           const tx = t % W, ty = (t / W) | 0;
@@ -1581,222 +1613,331 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
         frontier = next;
       }
       let emin = Infinity, emax = -Infinity;
-      for (let t = 0; t < W * H; t++) if (G.terrain[t]) { emin = Math.min(emin, G.elev[t]); emax = Math.max(emax, G.elev[t]); }
-      // ค่าความสว่างต่อช่อง แล้วเกลี่ยแบบ bilinear ให้เนียน
-      const sh = new Float32Array(W * H);
-      for (let t = 0; t < W * H; t++) {
-        sh[t] = G.terrain[t] ? 0.88 + ((G.elev[t] - emin) / (emax - emin + 1e-6)) * 0.26 : 0.72 + Math.max(0, 6 - cd[t]) * 0.075;
+      for (let t = 0; t < N; t++) if (G.terrain[t]) { emin = Math.min(emin, G.elev[t]); emax = Math.max(emax, G.elev[t]); }
+      const vF = new Float32Array(N), eF = new Float32Array(N), dF = new Float32Array(N);
+      const rF = new Float32Array(N), gF = new Float32Array(N), bF = new Float32Array(N);
+      const SAND = [214, 200, 150];
+      for (let t = 0; t < N; t++) {
+        const tr = G.terrain[t];
+        vF[t] = tr ? 1 : -1;
+        eF[t] = tr ? (G.elev[t] - emin) / (emax - emin + 1e-6) : 0;
+        dF[t] = tr ? 0 : cd[t];
+        const c = tr ? C.terrains[tr].color : SAND;
+        rF[t] = c[0]; gF[t] = c[1]; bF[t] = c[2];
       }
-      const shAt = (fx, fy) => {
-        const x0 = Math.max(0, Math.min(W - 1, Math.floor(fx))), y0 = Math.max(0, Math.min(H - 1, Math.floor(fy)));
-        const x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1), ax = Math.max(0, Math.min(1, fx - x0)), ay = Math.max(0, Math.min(1, fy - y0));
-        const a = sh[y0 * W + x0], b = sh[y0 * W + x1], c2 = sh[y1 * W + x0], d2 = sh[y1 * W + x1];
-        return (a * (1 - ax) + b * ax) * (1 - ay) + (c2 * (1 - ax) + d2 * ax) * ay;
-      };
-      for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
-        const t = ty * W + tx, tr = G.terrain[t];
-        const base = C.terrains[tr].color;
-        for (let sy = 0; sy < OS; sy++) for (let sx = 0; sx < OS; sx++) {
-          const f = shAt(tx + (sx + 0.5) / OS - 0.5, ty + (sy + 0.5) / OS - 0.5);
-          const n = (rng.next() - 0.5) * (tr ? 0.05 : 0.02);
-          const p = ((ty * OS + sy) * W * OS + tx * OS + sx) * 4;
-          d[p] = Math.min(255, base[0] * (f + n)); d[p + 1] = Math.min(255, base[1] * (f + n)); d[p + 2] = Math.min(255, base[2] * (f + n)); d[p + 3] = 255;
+      const V = upsample(vF, W, H, OS, 'cr', K), E = upsample(eF, W, H, OS, 'bs', K), D = upsample(dF, W, H, OS, 'bs', K);
+      const R = upsample(rF, W, H, OS, 'bs', K), Gc = upsample(gF, W, H, OS, 'bs', K), B = upsample(bF, W, H, OS, 'bs', K);
+      this.landV = V;
+      const OW = W * OS, OH = H * OS;
+      const c = document.createElement('canvas'); c.width = OW; c.height = OH;
+      const x = c.getContext('2d');
+      const img = x.createImageData(OW, OH), d = img.data;
+      const SHALLOW = [78, 168, 178], DEEP = [16, 48, 92], BEACH = [232, 218, 172];
+      for (let py = 0; py < OH; py++) for (let px = 0; px < OW; px++) {
+        const i = py * OW + px, v = V[i];
+        const n = hash(px, py) - 0.5;
+        let r, g, b;
+        if (v > 0) {
+          const e = E[i];
+          const xl = px > 0 ? i - 1 : i, xr = px < OW - 1 ? i + 1 : i, yu = py > 0 ? i - OW : i, yd = py < OH - 1 ? i + OW : i;
+          let sh = 1 + (E[xl] - E[xr] + E[yu] - E[yd]) * 22;
+          sh = sh < 0.72 ? 0.72 : sh > 1.3 ? 1.3 : sh;
+          const tint = (0.9 + e * 0.16) * sh + n * 0.05;
+          r = R[i] * tint; g = Gc[i] * tint; b = B[i] * tint;
+          if (v < 0.4) { const k = (1 - v / 0.4) * 0.7; r = lerp(r, BEACH[0], k); g = lerp(g, BEACH[1], k); b = lerp(b, BEACH[2], k); }
+          if (e > 0.86) { const k = Math.min(1, (e - 0.86) / 0.12) * 0.85; r = lerp(r, 245, k); g = lerp(g, 247, k); b = lerp(b, 250, k); }
+        } else {
+          const t = Math.min(1, D[i] / 6) ** 0.7;
+          r = lerp(SHALLOW[0], DEEP[0], t); g = lerp(SHALLOW[1], DEEP[1], t); b = lerp(SHALLOW[2], DEEP[2], t);
+          const wave = Math.sin(px * 0.21 + Math.sin(py * 0.13) * 2.2) * Math.sin(py * 0.17 + px * 0.05);
+          const k = 1 + n * 0.03 + wave * 0.025;
+          r *= k; g *= k; b *= k;
+          if (v > -0.16) { const f = (1 + v / 0.16) * 0.55; r = lerp(r, 235, f); g = lerp(g, 245, f); b = lerp(b, 245, f); }
         }
+        const p = i * 4;
+        d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = 255;
       }
       x.putImageData(img, 0, 0);
-      // ชายฝั่ง
-      x.fillStyle = 'rgba(240,230,190,0.55)';
-      for (let t = 0; t < W * H; t++) {
-        if (!G.terrain[t]) continue;
-        const tx = t % W, ty = (t / W) | 0;
-        if (tx > 0 && !G.terrain[t - 1]) x.fillRect(tx * OS, ty * OS, 1, OS);
-        if (tx < W - 1 && !G.terrain[t + 1]) x.fillRect(tx * OS + OS - 1, ty * OS, 1, OS);
-        if (ty > 0 && !G.terrain[t - W]) x.fillRect(tx * OS, ty * OS, OS, 1);
-        if (ty < H - 1 && !G.terrain[t + W]) x.fillRect(tx * OS, ty * OS + OS - 1, OS, 1);
-      }
-      // ต้นไม้ ภูเขา แหล่งทรัพยากร
-      for (let t = 0; t < W * H; t++) {
-        const tr = G.terrain[t], px = (t % W) * OS, py = ((t / W) | 0) * OS;
-        if (tr === 2) {
-          for (let k = 0; k < 2; k++) {
-            const ox = px + 1 + rng.next() * (OS - 3), oy = py + 2 + rng.next() * (OS - 3);
-            x.fillStyle = '#2d5a26';
-            x.beginPath(); x.moveTo(ox, oy - 3); x.lineTo(ox + 2, oy + 1); x.lineTo(ox - 2, oy + 1); x.closePath(); x.fill();
-          }
-        } else if (tr === 3) {
-          x.strokeStyle = 'rgba(80,66,44,0.8)'; x.lineWidth = 1;
-          const ox = px + OS / 2 + (rng.next() - 0.5) * 2;
-          x.beginPath(); x.moveTo(ox - 3, py + OS - 2); x.lineTo(ox, py + 2); x.lineTo(ox + 3, py + OS - 2); x.stroke();
-        }
-        if (G.deposit[t] === 1) {
-          x.fillStyle = '#c9ced6'; x.strokeStyle = '#3b3f46';
-          x.beginPath(); x.moveTo(px + 4, py + 1.5); x.lineTo(px + 6.5, py + 4); x.lineTo(px + 4, py + 6.5); x.lineTo(px + 1.5, py + 4); x.closePath(); x.fill(); x.stroke();
-        } else if (G.deposit[t] === 2) {
-          x.fillStyle = '#111';
-          x.beginPath(); x.moveTo(px + 4, py + 1); x.quadraticCurveTo(px + 7, py + 5, px + 4, py + 7); x.quadraticCurveTo(px + 1, py + 5, px + 4, py + 1); x.fill();
-        }
-      }
+      this.decorate(x, eF);
       this.terrainCanvas = c;
     }
 
-    redrawTerritory() {
-      const G = this.G, W = G.W, H = G.H, x = this.tctx, game = this.game;
-      x.clearRect(0, 0, W * OS, H * OS);
-      for (const co of G.countries) {
-        const fill = new Path2D(), edge = new Path2D();
-        let any = false;
-        for (let t = 0; t < W * H; t++) {
-          if (G.owner[t] !== co.id) continue;
-          any = true;
-          const tx = t % W, ty = (t / W) | 0, px = tx * OS, py = ty * OS;
-          fill.rect(px, py, OS, OS);
-          if (tx === 0 || G.owner[t - 1] !== co.id) edge.rect(px, py, 2, OS);
-          if (tx === W - 1 || G.owner[t + 1] !== co.id) edge.rect(px + OS - 2, py, 2, OS);
-          if (ty === 0 || G.owner[t - W] !== co.id) edge.rect(px, py, OS, 2);
-          if (ty === H - 1 || G.owner[t + W] !== co.id) edge.rect(px, py + OS - 2, OS, 2);
-        }
-        if (!any) continue;
-        x.fillStyle = rgba(co.color, 0.2); x.fill(fill);
-        x.fillStyle = rgba(co.color, 0.9); x.fill(edge);
-      }
-      // แนวหน้า (พรมแดนที่อยู่ในสงคราม)
-      const front = new Path2D();
+    decorate(x, eF) {
+      const G = this.G, W = G.W, H = G.H, OW = W * OS;
+      const rng = IH.makeRng(G.seed ^ 0x51ed27);
+      const landAt = (px, py) => { const ix = px | 0, iy = py | 0; return ix >= 0 && iy >= 0 && ix < OW && iy < H * OS && this.landV[iy * OW + ix] > 0.25; };
+      const items = [];
       for (let t = 0; t < W * H; t++) {
-        const o = G.owner[t];
-        if (o < 0) continue;
-        const tx = t % W, ty = (t / W) | 0;
-        if (tx + 1 < W && game.atWar(o, G.owner[t + 1])) front.rect(tx * OS + OS - 1, ty * OS, 2, OS);
-        if (ty + 1 < H && game.atWar(o, G.owner[t + W])) front.rect(tx * OS, ty * OS + OS - 1, OS, 2);
+        const tr = G.terrain[t], tx = t % W, ty = (t / W) | 0;
+        if (G.cityAt[t] >= 0) continue;
+        if (tr === 2) for (let k = 0; k < 3; k++) items.push({ k: 'tree', x: (tx + 0.15 + rng.next() * 0.7) * OS, y: (ty + 0.15 + rng.next() * 0.7) * OS, r: OS * (0.15 + rng.next() * 0.09), c: rng.next() });
+        else if (tr === 1 && rng.next() < 0.06) items.push({ k: 'tree', x: (tx + rng.next()) * OS, y: (ty + rng.next()) * OS, r: OS * 0.13, c: rng.next() });
+        else if (tr === 3 && rng.next() < 0.85) items.push({ k: 'peak', x: (tx + 0.3 + rng.next() * 0.4) * OS, y: (ty + 0.55 + rng.next() * 0.3) * OS, s: OS * (0.75 + rng.next() * 0.4), snow: eF[t] > 0.8 });
+        else if (tr === 4 && rng.next() < 0.12) items.push({ k: 'dune', x: (tx + rng.next()) * OS, y: (ty + rng.next()) * OS });
       }
-      x.fillStyle = '#ff2a2a'; x.fill(front);
+      for (const ct of G.cities) {
+        const cx = ((ct.tile % W) + 0.5) * OS, cy = (((ct.tile / W) | 0) + 0.5) * OS;
+        const n = ct.capital ? 26 : 16, rad = OS * (ct.capital ? 1.3 : 0.95);
+        items.push({ k: 'road', x: cx, y: cy - 0.01, rad, a: rng.next() * Math.PI });
+        for (let i = 0; i < n; i++) {
+          const a = rng.next() * Math.PI * 2, rr = Math.sqrt(rng.next()) * rad;
+          items.push({ k: 'roof', x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr * 0.85, w: OS * (0.14 + rng.next() * 0.12), h: OS * (0.12 + rng.next() * 0.1), c: rng.next() });
+        }
+      }
+      items.sort((a, b) => a.y - b.y);
+      for (const it of items) {
+        if (!landAt(it.x, it.y)) continue;
+        if (it.k === 'tree') {
+          x.fillStyle = 'rgba(10,25,8,0.28)'; x.beginPath(); x.ellipse(it.x + it.r * 0.45, it.y + it.r * 0.55, it.r, it.r * 0.75, 0, 0, 7); x.fill();
+          const g = x.createRadialGradient(it.x - it.r * 0.35, it.y - it.r * 0.4, it.r * 0.1, it.x, it.y, it.r);
+          const base = it.c < 0.5 ? [46, 92, 42] : [58, 104, 48];
+          g.addColorStop(0, `rgb(${base[0] + 45},${base[1] + 50},${base[2] + 30})`); g.addColorStop(1, `rgb(${base[0]},${base[1]},${base[2]})`);
+          x.fillStyle = g; x.beginPath(); x.arc(it.x, it.y, it.r, 0, 7); x.fill();
+        } else if (it.k === 'peak') {
+          const s = it.s, top = it.y - s * 0.8;
+          x.fillStyle = 'rgba(40,30,20,0.25)'; x.beginPath(); x.moveTo(it.x, top); x.lineTo(it.x + s * 0.75, it.y + 1); x.lineTo(it.x + s * 0.1, it.y + 1); x.fill();
+          x.fillStyle = '#b9a98a'; x.beginPath(); x.moveTo(it.x, top); x.quadraticCurveTo(it.x - s * 0.2, it.y - s * 0.35, it.x - s * 0.55, it.y); x.lineTo(it.x, it.y); x.closePath(); x.fill();
+          x.fillStyle = '#7f6d52'; x.beginPath(); x.moveTo(it.x, top); x.quadraticCurveTo(it.x + s * 0.2, it.y - s * 0.35, it.x + s * 0.55, it.y); x.lineTo(it.x, it.y); x.closePath(); x.fill();
+          if (it.snow) { x.fillStyle = '#f4f6f8'; x.beginPath(); x.moveTo(it.x, top); x.lineTo(it.x - s * 0.17, top + s * 0.25); x.quadraticCurveTo(it.x, top + s * 0.18, it.x + s * 0.17, top + s * 0.25); x.closePath(); x.fill(); }
+        } else if (it.k === 'dune') {
+          x.strokeStyle = 'rgba(150,120,70,0.35)'; x.lineWidth = 1; x.beginPath(); x.arc(it.x, it.y + OS * 0.3, OS * 0.35, Math.PI * 1.15, Math.PI * 1.85); x.stroke();
+        } else if (it.k === 'road') {
+          x.strokeStyle = 'rgba(120,110,95,0.55)'; x.lineWidth = 1.2; x.lineCap = 'round';
+          for (let i = 0; i < 3; i++) { const a = it.a + (i * Math.PI) / 3; x.beginPath(); x.moveTo(it.x - Math.cos(a) * it.rad * 1.1, it.y - Math.sin(a) * it.rad); x.lineTo(it.x + Math.cos(a) * it.rad * 1.1, it.y + Math.sin(a) * it.rad); x.stroke(); }
+        } else if (it.k === 'roof') {
+          x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(it.x - it.w / 2 + 0.6, it.y - it.h / 2 + 0.8, it.w, it.h);
+          x.fillStyle = it.c < 0.45 ? '#c46a4a' : it.c < 0.8 ? '#d8d2c4' : '#8f98a3';
+          x.fillRect(it.x - it.w / 2, it.y - it.h / 2, it.w, it.h);
+        }
+      }
+      for (let t = 0; t < W * H; t++) {
+        const dp = G.deposit[t];
+        if (!dp) continue;
+        const cx = ((t % W) + 0.5) * OS, cy = (((t / W) | 0) + 0.5) * OS, r = OS * 0.19;
+        x.fillStyle = 'rgba(0,0,0,0.3)'; x.beginPath(); x.ellipse(cx + 1, cy + 1.5, r, r * 0.8, 0, 0, 7); x.fill();
+        const g = x.createRadialGradient(cx - r * 0.4, cy - r * 0.4, 0, cx, cy, r);
+        if (dp === 1) { g.addColorStop(0, '#f2f5f9'); g.addColorStop(1, '#78828f'); }
+        else { g.addColorStop(0, '#6a6f7a'); g.addColorStop(1, '#0d0e11'); }
+        x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+        x.strokeStyle = 'rgba(255,255,255,0.75)'; x.lineWidth = 0.9; x.stroke();
+      }
     }
 
-    // ---------- effects ----------
+    // ---------- ดินแดน (ขอบโค้ง วาดใหม่เฉพาะส่วนที่เปลี่ยน) ----------
+    setupTerritory() {
+      const G = this.G, W = G.W, H = G.H;
+      this.KT = kernels(OT);
+      const vF = new Float32Array(W * H);
+      for (let t = 0; t < W * H; t++) vF[t] = G.terrain[t] ? 1 : -1;
+      const V = upsample(vF, W, H, OT, 'cr', this.KT);
+      const OW = W * OT, OH = H * OT;
+      this.tLand = new Uint8Array(OW * OH);
+      for (let i = 0; i < V.length; i++) this.tLand[i] = V[i] > 0 ? 1 : 0;
+      this.tOwn = new Int16Array(OW * OH).fill(-2);
+      this.terrCanvas = document.createElement('canvas'); this.terrCanvas.width = OW; this.terrCanvas.height = OH;
+      this.tctx = this.terrCanvas.getContext('2d');
+      this.tImg = this.tctx.createImageData(OW, OH);
+      this.tCol = G.countries.map((c) => rgb(c.color));
+      this.tDirty = { full: true };
+      this.lastTerr = 0;
+      const offs = [];
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const d = Math.hypot(dx, dy); if (d > 0 && d <= 3.2) offs.push([dx, dy, d]); }
+      offs.sort((a, b) => a[2] - b[2]);
+      this.tOffs = offs;
+    }
+    // tiles: รายการช่องที่เปลี่ยนเจ้าของ / null = วาดใหม่ทั้งหมด / undefined = เปลี่ยนแค่สถานะสงคราม (ลงสีใหม่)
+    markTerritory(tiles) {
+      const d = this.tDirty || (this.tDirty = {});
+      if (tiles === null) { d.full = true; return; }
+      if (tiles === undefined) { d.recolor = true; return; }
+      const W = this.G.W;
+      d.cells = d.cells || new Set();
+      for (const t of tiles) d.cells.add((((t / W) | 0) >> 3) * 1024 + ((t % W) >> 3));
+    }
+    redrawTerritory() {
+      const G = this.G, W = G.W, H = G.H, d = this.tDirty;
+      this.tDirty = null;
+      if (d.full) { this.terrOwners(0, 0, W - 1, H - 1); this.terrColors(0, 0, W - 1, H - 1); return; }
+      if (d.cells) for (const key of d.cells) {
+        const cy = (key / 1024) | 0, cx = key % 1024;
+        const x0 = cx * 8, y0 = cy * 8, x1 = Math.min(W - 1, x0 + 7), y1 = Math.min(H - 1, y0 + 7);
+        this.terrOwners(x0, y0, x1, y1);
+        if (!d.recolor) this.terrColors(x0, y0, x1, y1);
+      }
+      if (d.recolor) this.terrColors(0, 0, W - 1, H - 1);
+    }
+    // 1) เจ้าของต่อพิกเซล: โหวตแบบ B-spline จาก 4x4 ช่องรอบๆ ทำให้ขอบเป็นเส้นโค้ง
+    terrOwners(x0, y0, x1, y1) {
+      const G = this.G, W = G.W, H = G.H, OW = W * OT, OH = H * OT, K = this.KT, own = this.tOwn, land = this.tLand;
+      const ox0 = Math.max(0, (x0 - 2) * OT), ox1 = Math.min(OW, (x1 + 3) * OT), oy0 = Math.max(0, (y0 - 2) * OT), oy1 = Math.min(OH, (y1 + 3) * OT);
+      const vid = new Int16Array(16), vw = new Float32Array(16);
+      for (let py = oy0; py < oy1; py++) {
+        const ty = (py / OT) | 0, ky = K[py - ty * OT];
+        for (let px = ox0; px < ox1; px++) {
+          const i = py * OW + px;
+          if (!land[i]) { own[i] = -2; continue; }
+          const tx = (px / OT) | 0, kx = K[px - tx * OT];
+          let n = 0;
+          for (let j = 0; j < 4; j++) {
+            let yi = ty + ky.o + j; yi = yi < 0 ? 0 : yi >= H ? H - 1 : yi;
+            const wy = ky.bs[j];
+            for (let k = 0; k < 4; k++) {
+              let xi = tx + kx.o + k; xi = xi < 0 ? 0 : xi >= W ? W - 1 : xi;
+              const t = yi * W + xi;
+              if (!G.terrain[t]) continue;
+              const o = G.owner[t], w = wy * kx.bs[k];
+              let m = 0;
+              while (m < n && vid[m] !== o) m++;
+              if (m === n) { vid[n] = o; vw[n] = w; n++; } else vw[m] += w;
+            }
+          }
+          let best = -1, bw = -1;
+          for (let m = 0; m < n; m++) if (vw[m] > bw) { bw = vw[m]; best = vid[m]; }
+          own[i] = best;
+        }
+      }
+    }
+    // 2) สี: พื้นโปร่ง + เรืองใกล้ขอบ + เส้นขอบ + แนวรบสีแดง
+    terrColors(x0, y0, x1, y1) {
+      const G = this.G, W = G.W, H = G.H, OW = W * OT, OH = H * OT, own = this.tOwn;
+      const cx0 = Math.max(0, (x0 - 3) * OT), cx1 = Math.min(OW, (x1 + 4) * OT), cy0 = Math.max(0, (y0 - 3) * OT), cy1 = Math.min(OH, (y1 + 4) * OT);
+      const data = this.tImg.data, game = this.game, offs = this.tOffs, col = this.tCol;
+      for (let py = cy0; py < cy1; py++) for (let px = cx0; px < cx1; px++) {
+        const i = py * OW + px, p = i * 4, o = own[i];
+        if (o < 0) { data[p + 3] = 0; continue; }
+        const c = col[o];
+        let border = false, war = false;
+        const nb0 = px > 0 ? own[i - 1] : -2, nb1 = px < OW - 1 ? own[i + 1] : -2, nb2 = py > 0 ? own[i - OW] : -2, nb3 = py < OH - 1 ? own[i + OW] : -2;
+        if (nb0 !== o && nb0 !== -2) { border = true; if (game.atWar(o, nb0)) war = true; }
+        if (nb1 !== o && nb1 !== -2) { border = true; if (game.atWar(o, nb1)) war = true; }
+        if (nb2 !== o && nb2 !== -2) { border = true; if (game.atWar(o, nb2)) war = true; }
+        if (nb3 !== o && nb3 !== -2) { border = true; if (game.atWar(o, nb3)) war = true; }
+        if (war) { data[p] = 255; data[p + 1] = 64; data[p + 2] = 48; data[p + 3] = 255; continue; }
+        if (border) { data[p] = c[0] * 0.8; data[p + 1] = c[1] * 0.8; data[p + 2] = c[2] * 0.8; data[p + 3] = 245; continue; }
+        let a = 0.2, glowWar = false;
+        for (let k = 0; k < offs.length; k++) {
+          const qx = px + offs[k][0], qy = py + offs[k][1];
+          if (qx < 0 || qy < 0 || qx >= OW || qy >= OH) continue;
+          const oq = own[qy * OW + qx];
+          if (oq !== o && oq !== -2) { a += ((3.6 - offs[k][2]) / 3.6) * 0.45; glowWar = game.atWar(o, oq); break; }
+        }
+        data[p] = glowWar ? Math.min(255, c[0] * 0.6 + 110) : c[0]; data[p + 1] = glowWar ? c[1] * 0.6 + 20 : c[1]; data[p + 2] = glowWar ? c[2] * 0.6 + 15 : c[2];
+        data[p + 3] = a * 255;
+      }
+      this.tctx.putImageData(this.tImg, 0, 0, cx0, cy0, cx1 - cx0, cy1 - cy0);
+    }
+
+    // ---------- เอฟเฟกต์ ----------
     addFx(e) {
       const now = performance.now();
-      const dur = { blast: 900, destroyed: 1300, intercept: 450, aa_fire: 160, death: 600, launch: 500 }[e.type] || 500;
-      this.fx.push(Object.assign({ t0: now, dur }, e));
+      const dur = { blast: 1100, destroyed: 1500, intercept: 500, aa_fire: 170, death: 700, launch: 600 }[e.type] || 500;
+      this.fx.push(Object.assign({ t0: now, dur, seed: Math.random() }, e));
       if (e.type === 'blast' || e.type === 'destroyed') {
-        this.decals.push({ x: e.x, y: e.y, r: e.type === 'destroyed' ? 0.7 : (e.r || 1) * 0.45 });
+        this.decals.push({ x: e.x, y: e.y, r: e.type === 'destroyed' ? 0.75 : (e.r || 1) * 0.5 });
         if (this.decals.length > 300) this.decals.shift();
       }
       if (this.fx.length > 400) this.fx.splice(0, this.fx.length - 400);
     }
 
-    // ---------- frame ----------
+    // ---------- เฟรม ----------
     draw(now) {
       const ctx = this.ctx, G = this.G, game = this.game;
       if (!G) return;
-      if (this.terrDirty && now - this.lastTerr > 150) { this.redrawTerritory(); this.terrDirty = false; this.lastTerr = now; }
+      if (this.tDirty && now - this.lastTerr > 120) { this.redrawTerritory(); this.lastTerr = now; }
       const dpr = this.dpr, z = this.cam.z * dpr;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = '#1d3f5f'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+      ctx.fillStyle = '#10305c'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
       ctx.setTransform(z, 0, 0, z, -this.cam.x * z, -this.cam.y * z);
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.terrainCanvas, 0, 0, G.W * T, G.H * T);
       ctx.drawImage(this.terrCanvas, 0, 0, G.W * T, G.H * T);
       const v = { x0: this.cam.x - T * 2, y0: this.cam.y - T * 2, x1: this.cam.x + this.vw / this.cam.z + T * 2, y1: this.cam.y + this.vh / this.cam.z + T * 2 };
       const vis = (wx, wy) => wx >= v.x0 && wx <= v.x1 && wy >= v.y0 && wy <= v.y1;
 
-      // หลุมระเบิด
-      ctx.fillStyle = 'rgba(40,28,18,0.35)';
-      for (const d of this.decals) { if (!vis(d.x * T, d.y * T)) continue; ctx.beginPath(); ctx.arc(d.x * T, d.y * T, d.r * T, 0, 7); ctx.fill(); }
-
-      this.drawOverlaysUnder(ctx, vis);
-
-      // เมือง
-      for (const city of G.cities) {
-        const wx = game.cx(city.tile) * T, wy = game.cy(city.tile) * T;
-        if (!vis(wx, wy)) continue;
-        const o = G.owner[city.tile], col = o >= 0 ? G.countries[o].color : '#999';
-        ctx.lineWidth = 2; ctx.strokeStyle = dark(col, 0.5); ctx.fillStyle = '#f4f1e8';
-        if (city.capital) { this.star(ctx, wx, wy, T * 0.62, T * 0.28); ctx.fill(); ctx.stroke(); ctx.fillStyle = col; this.star(ctx, wx, wy, T * 0.36, T * 0.16); ctx.fill(); }
-        else { ctx.fillRect(wx - T * 0.38, wy - T * 0.38, T * 0.76, T * 0.76); ctx.strokeRect(wx - T * 0.38, wy - T * 0.38, T * 0.76, T * 0.76); ctx.fillStyle = col; ctx.fillRect(wx - T * 0.18, wy - T * 0.18, T * 0.36, T * 0.36); }
-        if (city.hp < 100) this.hpBar(ctx, wx, wy - T * 0.7, city.hp / 100);
+      for (const d of this.decals) {
+        if (!vis(d.x * T, d.y * T)) continue;
+        const g = ctx.createRadialGradient(d.x * T, d.y * T, 0, d.x * T, d.y * T, d.r * T);
+        g.addColorStop(0, 'rgba(25,18,12,0.55)'); g.addColorStop(0.7, 'rgba(45,32,20,0.3)'); g.addColorStop(1, 'rgba(45,32,20,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x * T, d.y * T, d.r * T, 0, 7); ctx.fill();
       }
 
-      // อาคาร
+      this.drawOverlaysUnder(ctx);
+
+      for (const city of G.cities) {
+        const wx = game.cx(city.tile) * T, wy = game.cy(city.tile) * T;
+        if (vis(wx, wy)) this.drawCity(ctx, city, wx, wy);
+      }
       for (const id in G.buildings) {
         const b = G.buildings[id];
         const wx = game.cx(b.tile) * T, wy = game.cy(b.tile) * T;
-        if (!vis(wx, wy)) continue;
-        this.drawBuilding(ctx, b, wx, wy);
+        if (vis(wx, wy)) this.drawBuilding(ctx, b, wx, wy);
       }
 
-      // หน่วย
-      const blink = ((now / 90) | 0) % 3 === 0;
-      for (const u of G.units) {
-        const wx = u.x * T, wy = u.y * T;
-        if (!vis(wx, wy)) continue;
-        const col = G.countries[u.owner].color;
-        if (u.eng && blink && u.fx !== undefined) {
-          ctx.strokeStyle = 'rgba(255,230,120,0.8)'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(u.fx * T + (Math.random() - 0.5) * 6, u.fy * T + (Math.random() - 0.5) * 6); ctx.stroke();
-        }
-        ctx.save(); ctx.translate(wx, wy);
-        ctx.fillStyle = col; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
-        if (u.type === 'TANK') {
-          ctx.rotate(u.dir || 0);
-          this.rrect(ctx, -T * 0.42, -T * 0.3, T * 0.84, T * 0.6, 3); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = dark(col, 0.6); ctx.beginPath(); ctx.arc(0, 0, T * 0.17, 0, 7); ctx.fill();
-          ctx.fillRect(0, -1.2, T * 0.55, 2.4);
-        } else {
-          ctx.beginPath(); ctx.arc(0, 0, T * 0.3, 0, 7); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#111'; ctx.fillRect(-T * 0.14, -0.8, T * 0.28, 1.6);
-        }
-        ctx.restore();
-        if (this.selected.has(u.id)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(wx, wy, T * 0.55, 0, 7); ctx.stroke(); }
-        const mh = UN[u.type].hp;
-        if (u.hp < mh) this.hpBar(ctx, wx, wy - T * 0.55, u.hp / mh);
-      }
-
-      // เส้นทางของหน่วยที่เลือก
       if (this.selected.size) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]); ctx.lineDashOffset = -now / 60; ctx.lineCap = 'round';
         for (const u of G.units) {
           if (!this.selected.has(u.id) || !u.path || !u.path.length) continue;
           ctx.beginPath(); ctx.moveTo(u.x * T, u.y * T);
           for (const t of u.path) ctx.lineTo(game.cx(t) * T, game.cy(t) * T);
           ctx.stroke();
+          const last = u.path[u.path.length - 1];
+          ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(game.cx(last) * T, game.cy(last) * T, 2.5, 0, 7); ctx.fill(); ctx.setLineDash([4, 4]);
         }
-        ctx.setLineDash([]);
+        ctx.setLineDash([]); ctx.lineDashOffset = 0;
       }
+
+      const blink = ((now / 90) | 0) % 3 === 0;
+      for (const u of G.units) {
+        const wx = u.x * T, wy = u.y * T;
+        if (!vis(wx, wy)) continue;
+        if (u.eng && blink && u.fx !== undefined) {
+          ctx.strokeStyle = 'rgba(255,225,120,0.85)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(u.fx * T + (Math.random() - 0.5) * 6, u.fy * T + (Math.random() - 0.5) * 6); ctx.stroke();
+        }
+        this.drawUnit(ctx, u.type, wx, wy, G.countries[u.owner].color, u.hp / UN[u.type].hp, this.selected.has(u.id), now);
+      }
+
       if (this.marker && now - this.marker.t0 < 700) {
         const k = (now - this.marker.t0) / 700;
         ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(this.marker.x * T, this.marker.y * T, T * (0.3 + k * 0.8), 0, 7); ctx.stroke();
+        ctx.beginPath(); ctx.arc(this.marker.x * T, this.marker.y * T, T * (0.3 + k * 0.9), 0, 7); ctx.stroke();
       }
 
       this.drawProjectiles(ctx);
       this.drawFx(ctx, now);
       this.drawOverlaysOver(ctx);
 
-      // ---- พิกัดหน้าจอ: ป้ายชื่อ ----
+      // ---- ป้ายชื่อ (พิกัดหน้าจอ) ----
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      if (this.cam.z < 1.6 && game.cache.cent) {
-        ctx.font = `600 ${Math.max(14, Math.min(28, 22 * this.cam.z + 6))}px system-ui, sans-serif`;
+      if (this.cam.z < 1.7 && game.cache.cent) {
+        const fs = Math.max(15, Math.min(30, 24 * this.cam.z + 6));
+        ctx.font = `600 ${fs}px Kanit, system-ui, sans-serif`;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
         for (const co of G.countries) {
           const c = game.cache.cent[co.id];
           if (!c || !co.alive) continue;
           const s = this.w2s(c[0] * T, c[1] * T);
-          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.strokeText(co.name, s.x, s.y);
-          ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(co.name, s.x, s.y);
+          ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(10,15,25,0.35)'; ctx.strokeText(co.name, s.x, s.y);
+          ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.fillText(co.name, s.x, s.y);
         }
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       }
       if (this.cam.z >= 0.7) {
-        ctx.font = '500 12px system-ui, sans-serif';
+        ctx.font = '500 12px Kanit, system-ui, sans-serif';
         for (const city of G.cities) {
-          const s = this.w2s(game.cx(city.tile) * T, (game.cy(city.tile) + 0.85) * T);
-          if (s.x < -50 || s.y < -20 || s.x > this.vw + 50 || s.y > this.vh + 20) continue;
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(city.name, s.x, s.y);
-          ctx.fillStyle = city.capital ? '#ffe08a' : '#fff'; ctx.fillText(city.name, s.x, s.y);
+          const s = this.w2s(game.cx(city.tile) * T, (game.cy(city.tile) + (city.capital ? 0.95 : 0.8)) * T);
+          if (s.x < -60 || s.y < -20 || s.x > this.vw + 60 || s.y > this.vh + 20) continue;
+          const w = ctx.measureText(city.name).width + 12;
+          ctx.fillStyle = city.capital ? 'rgba(60,40,5,0.78)' : 'rgba(12,18,28,0.68)';
+          this.rrect(ctx, s.x - w / 2, s.y - 8, w, 16, 8); ctx.fill();
+          ctx.fillStyle = city.capital ? '#ffd98a' : '#f2f5f8'; ctx.fillText(city.name, s.x, s.y + 0.5);
         }
       }
       if (this.box) {
         const b = this.box;
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
-        ctx.strokeRect(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0));
+        ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+        this.rrect(ctx, Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0), 8); ctx.fill(); ctx.stroke();
         ctx.setLineDash([]);
       }
     }
@@ -1807,7 +1948,7 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
       if (m.kind === 'launch') {
         const d = WP[m.weapon];
         for (const b of game.buildingsOf(p, d.from, true)) {
-          ctx.fillStyle = 'rgba(255,180,70,0.07)'; ctx.strokeStyle = 'rgba(255,180,70,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+          ctx.fillStyle = 'rgba(255,180,70,0.07)'; ctx.strokeStyle = 'rgba(255,180,70,0.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([8, 5]);
           ctx.beginPath(); ctx.arc(game.cx(b.tile) * T, game.cy(b.tile) * T, d.range * T, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
         }
       }
@@ -1818,9 +1959,11 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
           if (b.type !== 'AA') continue;
           const mine = b.owner === p;
           if (!mine && !game.atWar(p, b.owner)) continue;
-          ctx.fillStyle = mine ? 'rgba(90,200,255,0.10)' : 'rgba(255,60,60,0.12)';
-          ctx.strokeStyle = mine ? 'rgba(90,200,255,0.6)' : 'rgba(255,60,60,0.7)'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.arc(game.cx(b.tile) * T, game.cy(b.tile) * T, r, 0, 7); ctx.fill(); ctx.stroke();
+          const bx = game.cx(b.tile) * T, by = game.cy(b.tile) * T;
+          const g = ctx.createRadialGradient(bx, by, 0, bx, by, r);
+          g.addColorStop(0, mine ? 'rgba(90,200,255,0.02)' : 'rgba(255,60,60,0.02)'); g.addColorStop(1, mine ? 'rgba(90,200,255,0.2)' : 'rgba(255,60,60,0.24)');
+          ctx.fillStyle = g; ctx.strokeStyle = mine ? 'rgba(90,200,255,0.7)' : 'rgba(255,70,70,0.8)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(bx, by, r, 0, 7); ctx.fill(); ctx.stroke();
         }
       }
     }
@@ -1828,47 +1971,98 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
     drawOverlaysOver(ctx) {
       const m = this.mode, G = this.G, game = this.game;
       if (!m || this.hover < 0) return;
-      const t = this.hover, wx = (t % G.W) * T, wy = ((t / G.W) | 0) * T;
+      const t = this.hover, cx = ((t % G.W) + 0.5) * T, cy = (((t / G.W) | 0) + 0.5) * T;
       if (m.kind === 'build') {
         const ok = game.canBuild(G.player, m.type, t).ok;
-        ctx.fillStyle = ok ? 'rgba(80,255,120,0.35)' : 'rgba(255,60,60,0.35)';
-        ctx.fillRect(wx, wy, T, T);
-        ctx.strokeStyle = ok ? '#5f5' : '#f55'; ctx.lineWidth = 1.5; ctx.strokeRect(wx, wy, T, T);
+        ctx.fillStyle = ok ? 'rgba(80,255,140,0.28)' : 'rgba(255,70,60,0.3)';
+        ctx.strokeStyle = ok ? '#6dffa0' : '#ff6a5c'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(cx, cy, T * 0.55, 0, 7); ctx.fill(); ctx.stroke();
       } else if (m.kind === 'launch') {
         const r = WP[m.weapon].radius * T;
-        ctx.strokeStyle = '#ff5544'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(wx + T / 2, wy + T / 2, r, 0, 7); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(wx - 4, wy + T / 2); ctx.lineTo(wx + T + 4, wy + T / 2); ctx.moveTo(wx + T / 2, wy - 4); ctx.lineTo(wx + T / 2, wy + T + 4); ctx.stroke();
+        ctx.strokeStyle = '#ff5544'; ctx.lineWidth = 1.5; ctx.fillStyle = 'rgba(255,60,40,0.12)';
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - r - 4, cy); ctx.lineTo(cx - 3, cy); ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + r + 4, cy);
+        ctx.moveTo(cx, cy - r - 4); ctx.lineTo(cx, cy - 3); ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + r + 4); ctx.stroke();
       }
     }
 
+    // ---------- ชิ้นส่วนบนแผนที่ ----------
+    shadow(ctx, x, y, r) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x + r * 0.18, y + r * 0.32, r * 1.02, r * 0.86, 0, 0, 7); ctx.fill(); }
+    ball(ctx, x, y, r, col) {
+      const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.1, x, y, r);
+      g.addColorStop(0, shadeHex(col, 1.45)); g.addColorStop(0.6, col); g.addColorStop(1, shadeHex(col, 0.62));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    }
+
+    drawCity(ctx, city, wx, wy) {
+      const G = this.G, o = G.owner[city.tile], col = o >= 0 ? G.countries[o].color : '#999';
+      const r = city.capital ? T * 0.42 : T * 0.3;
+      this.shadow(ctx, wx, wy, r);
+      ctx.fillStyle = '#fbfaf6'; ctx.beginPath(); ctx.arc(wx, wy, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = city.capital ? 2.6 : 2.2; ctx.stroke();
+      if (city.capital) {
+        ctx.fillStyle = '#f5b423'; this.star(ctx, wx, wy, r * 0.72, r * 0.32); ctx.fill();
+        ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = 0.8; ctx.stroke();
+      } else this.ball(ctx, wx, wy, r * 0.45, col);
+      if (city.hp < 100) this.ring(ctx, wx, wy, r + 2.5, city.hp / 100);
+    }
+
     drawBuilding(ctx, b, wx, wy) {
-      const G = this.G, s = T * 0.84, h = s / 2;
+      const G = this.G, r = T * 0.36;
       const col = G.countries[b.owner].color;
-      ctx.save(); ctx.translate(wx, wy);
-      if (b.progress < 1) ctx.globalAlpha = 0.55;
-      ctx.fillStyle = BCOL[b.type] || '#888'; ctx.strokeStyle = col; ctx.lineWidth = 2;
-      this.rrect(ctx, -h, -h, s, s, 3); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.3;
+      ctx.save();
+      if (b.progress < 1) ctx.globalAlpha = 0.6;
+      this.shadow(ctx, wx, wy, r);
+      this.ball(ctx, wx, wy, r, BCOL[b.type] || '#888');
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(wx, wy, r, 0, 7); ctx.stroke();
+      ctx.translate(wx, wy); ctx.scale(0.82, 0.82);
+      ctx.strokeStyle = ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.beginPath();
       switch (b.type) {
-        case 'FARM': ctx.strokeStyle = '#6b5a1a'; for (let i = -1; i <= 1; i++) { ctx.moveTo(i * 3.5, -h + 3); ctx.lineTo(i * 3.5, h - 3); } ctx.stroke(); break;
-        case 'MINE': ctx.moveTo(-4, 4); ctx.lineTo(4, -4); ctx.moveTo(-4, -2); ctx.quadraticCurveTo(0, -6, 4, -2); ctx.stroke(); break;
-        case 'OILWELL': ctx.moveTo(-4, 4); ctx.lineTo(0, -4); ctx.lineTo(4, 4); ctx.moveTo(-5, -2); ctx.lineTo(5, -4); ctx.stroke(); break;
-        case 'FACTORY': ctx.moveTo(-5, 4); ctx.lineTo(-5, -1); ctx.lineTo(-2, -3); ctx.lineTo(-2, -1); ctx.lineTo(1, -3); ctx.lineTo(1, -1); ctx.lineTo(5, -1); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill(); ctx.fillRect(3, -5, 1.6, 4); break;
-        case 'BARRACKS': ctx.moveTo(-5, 4); ctx.lineTo(0, -4); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill(); break;
-        case 'ARMS': ctx.fillRect(-5, -1, 8, 4); ctx.fillRect(-2, -3, 4, 2); ctx.fillRect(2, -2.5, 4, 1.2); break;
-        case 'AIRBASE': ctx.moveTo(0, -5); ctx.lineTo(2, 1); ctx.lineTo(5, 2); ctx.lineTo(0, 3); ctx.lineTo(-5, 2); ctx.lineTo(-2, 1); ctx.closePath(); ctx.fill(); break;
-        case 'SILO': ctx.arc(0, 0, 4, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -3); ctx.lineTo(1.5, 2); ctx.lineTo(-1.5, 2); ctx.closePath(); ctx.fill(); break;
-        case 'AA': ctx.moveTo(-4, 4); ctx.lineTo(1, -4); ctx.moveTo(-1, 4); ctx.lineTo(4, -4); ctx.stroke(); ctx.fillRect(-5, 3, 8, 2); break;
+        case 'FARM': ctx.moveTo(0, 5); ctx.lineTo(0, -4); for (const yy of [-3, 0, 3]) { ctx.moveTo(0, yy); ctx.quadraticCurveTo(-3.5, yy - 1, -4, yy - 3.5); ctx.moveTo(0, yy); ctx.quadraticCurveTo(3.5, yy - 1, 4, yy - 3.5); } ctx.stroke(); break;
+        case 'MINE': ctx.moveTo(-4, 4.5); ctx.lineTo(3.5, -3); ctx.moveTo(-4.5, -2); ctx.quadraticCurveTo(0, -6.5, 4.5, -2); ctx.stroke(); break;
+        case 'OILWELL': ctx.moveTo(-4.5, 4.5); ctx.lineTo(0, -4.5); ctx.lineTo(4.5, 4.5); ctx.moveTo(-2.3, 0); ctx.lineTo(2.3, 0); ctx.moveTo(-5, -2.5); ctx.lineTo(5, -5); ctx.stroke(); break;
+        case 'FACTORY': ctx.moveTo(-5, 4.5); ctx.lineTo(-5, -0.5); ctx.lineTo(-2, -3); ctx.lineTo(-2, -0.5); ctx.lineTo(1, -3); ctx.lineTo(1, -0.5); ctx.lineTo(5, -0.5); ctx.lineTo(5, 4.5); ctx.closePath(); ctx.fill(); ctx.fillRect(2.8, -5.5, 1.7, 4); break;
+        case 'BARRACKS': ctx.moveTo(-5.5, 4.5); ctx.lineTo(0, -4.5); ctx.lineTo(5.5, 4.5); ctx.closePath(); ctx.fill(); ctx.fillStyle = BCOL.BARRACKS; ctx.beginPath(); ctx.moveTo(-1.5, 4.5); ctx.lineTo(0, 1); ctx.lineTo(1.5, 4.5); ctx.fill(); break;
+        case 'ARMS': this.rrect(ctx, -5.5, -1, 9, 4.5, 2); ctx.fill(); ctx.beginPath(); ctx.arc(-1, -1.5, 2.2, Math.PI, 0); ctx.fill(); ctx.fillRect(1, -2.6, 5, 1.3); break;
+        case 'AIRBASE': ctx.moveTo(0, -5.5); ctx.lineTo(1.3, -1); ctx.lineTo(5.5, 1.5); ctx.lineTo(1.3, 1.5); ctx.lineTo(0.8, 4); ctx.lineTo(2.2, 5); ctx.lineTo(-2.2, 5); ctx.lineTo(-0.8, 4); ctx.lineTo(-1.3, 1.5); ctx.lineTo(-5.5, 1.5); ctx.lineTo(-1.3, -1); ctx.closePath(); ctx.fill(); break;
+        case 'SILO': ctx.moveTo(0, -6); ctx.quadraticCurveTo(2.3, -3, 2, 3); ctx.lineTo(-2, 3); ctx.quadraticCurveTo(-2.3, -3, 0, -6); ctx.fill(); ctx.beginPath(); ctx.moveTo(-2, 1); ctx.lineTo(-4, 5); ctx.lineTo(-1, 3.5); ctx.moveTo(2, 1); ctx.lineTo(4, 5); ctx.lineTo(1, 3.5); ctx.fill(); break;
+        case 'AA': ctx.moveTo(-3.5, 4); ctx.lineTo(1.5, -5); ctx.moveTo(-0.5, 4); ctx.lineTo(4.5, -5); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 4, 3.5, Math.PI, 0); ctx.fill(); break;
       }
       ctx.restore();
       if (b.progress < 1) {
-        ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(wx, wy, T * 0.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.progress); ctx.stroke();
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, wy, r + 2.5, 0, 7); ctx.stroke();
+        ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(wx, wy, r + 2.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.progress); ctx.stroke();
+      } else {
+        const mh = BL[b.type].hp;
+        if (b.hp < mh) this.ring(ctx, wx, wy, r + 2.5, b.hp / mh);
       }
-      const mh = BL[b.type].hp;
-      if (b.hp < mh) this.hpBar(ctx, wx, wy - T * 0.62, b.hp / mh);
+    }
+
+    // หน่วยทหาร: เหรียญกลมแบบสัญลักษณ์แผนที่ทหาร (ทหารราบ = กากบาท, รถถัง = วงรีสายพาน)
+    drawUnit(ctx, type, x, y, col, hpf, sel, now) {
+      const r = T * (type === 'TANK' ? 0.44 : 0.38);
+      if (sel) {
+        const pulse = 1 + Math.sin(now / 180) * 0.08;
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 2.5]); ctx.lineDashOffset = now / 80;
+        ctx.beginPath(); ctx.arc(x, y, (r + 4) * pulse, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      }
+      this.shadow(ctx, x, y, r);
+      this.ball(ctx, x, y, r, col);
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+      ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+      const w = r * 0.62, h = r * 0.42;
+      if (type === 'TANK') { ctx.beginPath(); ctx.ellipse(x, y, w * 0.85, h * 0.62, 0, 0, 7); ctx.stroke(); }
+      else { ctx.beginPath(); ctx.moveTo(x - w * 0.75, y - h * 0.75); ctx.lineTo(x + w * 0.75, y + h * 0.75); ctx.moveTo(x + w * 0.75, y - h * 0.75); ctx.lineTo(x - w * 0.75, y + h * 0.75); ctx.stroke(); }
+      if (hpf < 0.999) this.ring(ctx, x, y, r + 1.8, hpf);
+    }
+
+    ring(ctx, x, y, r, f) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+      ctx.strokeStyle = f > 0.6 ? '#4fd98b' : f > 0.3 ? '#ffc23d' : '#ff5148'; ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, f)); ctx.stroke();
     }
 
     drawProjectiles(ctx) {
@@ -1877,20 +2071,30 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
         live.add(p.id);
         const total = Math.hypot(p.tx - p.x0, p.ty - p.y0) || 1;
         const k = 1 - Math.hypot(p.tx - p.x, p.ty - p.y) / total;
-        const lift = p.kind === 'MISSILE' ? Math.sin(Math.PI * k) * Math.min(4, total * 0.12) : 0.25;
+        const lift = p.kind === 'MISSILE' ? Math.sin(Math.PI * k) * Math.min(4, total * 0.12) : 0.35;
         const wx = p.x * T, wy = (p.y - lift) * T;
         let tr = this.trails.get(p.id);
         if (!tr) this.trails.set(p.id, (tr = []));
-        tr.push([wx, wy]); if (tr.length > 18) tr.shift();
-        ctx.strokeStyle = p.kind === 'MISSILE' ? 'rgba(230,230,230,0.6)' : 'rgba(40,40,40,0.35)'; ctx.lineWidth = p.kind === 'MISSILE' ? 2 : 1;
-        ctx.beginPath(); tr.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
-        // เงา
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(p.x * T, p.y * T, 3, 1.5, 0, 0, 7); ctx.fill();
+        tr.push([wx, wy]); if (tr.length > 22) tr.shift();
+        ctx.lineCap = 'round';
+        for (let i = 1; i < tr.length; i++) {
+          const a = i / tr.length;
+          ctx.strokeStyle = p.kind === 'MISSILE' ? `rgba(235,235,235,${a * 0.6})` : `rgba(40,40,40,${a * 0.3})`;
+          ctx.lineWidth = p.kind === 'MISSILE' ? 1 + a * 2.5 : 1;
+          ctx.beginPath(); ctx.moveTo(tr[i - 1][0], tr[i - 1][1]); ctx.lineTo(tr[i][0], tr[i][1]); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(p.x * T, p.y * T, 3.5, 1.8, 0, 0, 7); ctx.fill();
         const ang = Math.atan2(p.ty - p.y0, p.tx - p.x0);
         ctx.save(); ctx.translate(wx, wy); ctx.rotate(ang);
-        ctx.fillStyle = G.countries[p.owner].color; ctx.strokeStyle = '#111'; ctx.lineWidth = 1;
-        if (p.kind === 'MISSILE') { ctx.fillStyle = '#eee'; ctx.fillRect(-5, -1.5, 9, 3); ctx.fillStyle = '#c33'; ctx.fillRect(4, -1.5, 2, 3); ctx.fillStyle = '#fa3'; ctx.fillRect(-8, -1, 3, 2); }
-        else { ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        if (p.kind === 'MISSILE') {
+          ctx.fillStyle = '#f2f2f2'; this.rrect(ctx, -5, -1.6, 10, 3.2, 1.6); ctx.fill();
+          ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.arc(4.6, 0, 1.6, -Math.PI / 2, Math.PI / 2); ctx.fill();
+          const g = ctx.createRadialGradient(-6, 0, 0, -6, 0, 4); g.addColorStop(0, 'rgba(255,240,180,1)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(-6, 0, 4, 0, 7); ctx.fill();
+        } else {
+          ctx.fillStyle = G.countries[p.owner].color; ctx.strokeStyle = '#111'; ctx.lineWidth = 0.8; ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(5.5, 0); ctx.quadraticCurveTo(-1, -1.5, -4.5, -4.5); ctx.lineTo(-2.5, 0); ctx.lineTo(-4.5, 4.5); ctx.quadraticCurveTo(-1, 1.5, 5.5, 0); ctx.fill(); ctx.stroke();
+        }
         ctx.restore();
       }
       for (const id of this.trails.keys()) if (!live.has(id)) this.trails.delete(id);
@@ -1899,27 +2103,42 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
     drawFx(ctx, now) {
       this.fx = this.fx.filter((f) => now - f.t0 < f.dur);
       for (const f of this.fx) {
-        const k = (now - f.t0) / f.dur;
+        const k = (now - f.t0) / f.dur, X = f.x * T, Y = f.y * T;
         if (f.type === 'blast' || f.type === 'destroyed') {
-          const r = (f.type === 'destroyed' ? 1.4 : f.r || 1) * T;
-          ctx.fillStyle = `rgba(255,${(200 - k * 150) | 0},60,${0.85 * (1 - k)})`;
-          ctx.beginPath(); ctx.arc(f.x * T, f.y * T, r * (0.3 + k * 0.9), 0, 7); ctx.fill();
-          ctx.fillStyle = `rgba(60,60,60,${0.5 * (1 - k)})`;
-          ctx.beginPath(); ctx.arc(f.x * T + k * 6, f.y * T - k * 14, r * (0.2 + k * 0.6), 0, 7); ctx.fill();
-          ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.arc(f.x * T, f.y * T, r * (0.5 + k * 1.5), 0, 7); ctx.stroke();
+          const r = (f.type === 'destroyed' ? 1.5 : f.r || 1) * T;
+          for (let i = 0; i < 4; i++) {
+            const a = f.seed * 6 + i * 1.6, rr = r * (0.3 + k * 0.7);
+            const sx = X + Math.cos(a) * rr * 0.5 + k * 6, sy = Y + Math.sin(a) * rr * 0.4 - k * 16;
+            const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rr * 0.7);
+            g.addColorStop(0, `rgba(70,66,62,${0.45 * (1 - k)})`); g.addColorStop(1, 'rgba(70,66,62,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, rr * 0.7, 0, 7); ctx.fill();
+          }
+          if (k < 0.6) {
+            const kk = k / 0.6, rr = r * (0.35 + kk * 0.7);
+            const g = ctx.createRadialGradient(X, Y, 0, X, Y, rr);
+            g.addColorStop(0, `rgba(255,250,220,${1 - kk})`); g.addColorStop(0.35, `rgba(255,190,70,${0.95 * (1 - kk)})`); g.addColorStop(1, 'rgba(255,80,20,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, rr, 0, 7); ctx.fill();
+          }
+          ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(X, Y, r * (0.5 + k * 1.6), 0, 7); ctx.stroke();
         } else if (f.type === 'intercept') {
-          ctx.fillStyle = `rgba(255,255,220,${1 - k})`;
-          ctx.beginPath(); ctx.arc(f.x * T, (f.y - 0.5) * T, T * 0.3 * (1 + k * 2), 0, 7); ctx.fill();
+          const rr = T * 0.5 * (1 + k * 2);
+          const g = ctx.createRadialGradient(X, Y - 0.5 * T, 0, X, Y - 0.5 * T, rr);
+          g.addColorStop(0, `rgba(255,255,230,${1 - k})`); g.addColorStop(1, 'rgba(255,200,120,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y - 0.5 * T, rr, 0, 7); ctx.fill();
         } else if (f.type === 'aa_fire') {
-          ctx.strokeStyle = `rgba(255,240,120,${1 - k})`; ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.moveTo(f.x0 * T, f.y0 * T); ctx.lineTo(f.x1 * T, (f.y1 - 0.4) * T); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,240,140,${1 - k})`; ctx.lineWidth = 1.2; ctx.setLineDash([2, 3]);
+          ctx.beginPath(); ctx.moveTo(f.x0 * T, f.y0 * T); ctx.lineTo(f.x1 * T, (f.y1 - 0.4) * T); ctx.stroke(); ctx.setLineDash([]);
         } else if (f.type === 'death') {
-          ctx.fillStyle = `rgba(90,90,90,${0.6 * (1 - k)})`;
-          ctx.beginPath(); ctx.arc(f.x * T, f.y * T - k * 8, T * 0.3 * (1 + k), 0, 7); ctx.fill();
+          const rr = T * 0.45 * (1 + k);
+          const g = ctx.createRadialGradient(X, Y - k * 10, 0, X, Y - k * 10, rr);
+          g.addColorStop(0, `rgba(90,88,85,${0.6 * (1 - k)})`); g.addColorStop(1, 'rgba(90,88,85,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y - k * 10, rr, 0, 7); ctx.fill();
         } else if (f.type === 'launch') {
-          ctx.fillStyle = `rgba(220,220,220,${0.6 * (1 - k)})`;
-          ctx.beginPath(); ctx.arc(f.x * T, f.y * T, T * 0.4 * (1 + k * 1.5), 0, 7); ctx.fill();
+          const rr = T * 0.6 * (1 + k * 1.5);
+          const g = ctx.createRadialGradient(X, Y, 0, X, Y, rr);
+          g.addColorStop(0, `rgba(230,230,230,${0.6 * (1 - k)})`); g.addColorStop(1, 'rgba(230,230,230,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, rr, 0, 7); ctx.fill();
         }
       }
     }
@@ -1928,29 +2147,24 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
     thumb(kind, type, color) {
       const S = 3, c = document.createElement('canvas'); c.width = c.height = T * S;
       const ctx = c.getContext('2d'); ctx.scale(S, S);
-      const G = this.G;
       if (kind === 'b') {
         const saved = this.G; this.G = { countries: [{ color }] };
+        ctx.translate(T / 2, T / 2); ctx.scale(1.2, 1.2); ctx.translate(-T / 2 - 0.6, -T / 2 - 0.8);
         this.drawBuilding(ctx, { type, owner: 0, progress: 1, hp: BL[type].hp }, T / 2, T / 2);
         this.G = saved;
       } else if (kind === 'u') {
-        ctx.translate(T / 2, T / 2); ctx.fillStyle = color; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
-        if (type === 'TANK') { ctx.rotate(-0.5); this.rrect(ctx, -T * 0.42, -T * 0.3, T * 0.84, T * 0.6, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = dark(color, 0.6); ctx.beginPath(); ctx.arc(0, 0, T * 0.17, 0, 7); ctx.fill(); ctx.fillRect(0, -1.2, T * 0.55, 2.4); }
-        else { ctx.beginPath(); ctx.arc(0, 0, T * 0.34, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#111'; ctx.fillRect(-T * 0.16, -0.8, T * 0.32, 1.6); }
+        ctx.translate(T / 2, T / 2); ctx.scale(1.1, 1.1); ctx.translate(-T / 2 - 0.5, -T / 2 - 0.8);
+        this.drawUnit(ctx, type, T / 2, T / 2, color, 1, false, 0);
       } else {
-        ctx.translate(T / 2, T / 2); ctx.rotate(-0.6); ctx.strokeStyle = '#111'; ctx.lineWidth = 0.8;
-        if (type === 'MISSILE') { ctx.fillStyle = '#eee'; ctx.fillRect(-5, -1.6, 9, 3.2); ctx.fillStyle = '#c33'; ctx.fillRect(4, -1.6, 2.4, 3.2); ctx.fillStyle = '#fa3'; ctx.fillRect(-8, -1.1, 3, 2.2); }
-        else { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2.5, 0); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        ctx.translate(T / 2, T / 2); ctx.rotate(-0.6); ctx.scale(1.2, 1.2);
+        if (type === 'MISSILE') { ctx.fillStyle = '#f2f2f2'; this.rrect(ctx, -5, -1.7, 10, 3.4, 1.7); ctx.fill(); ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.arc(4.6, 0, 1.7, -Math.PI / 2, Math.PI / 2); ctx.fill(); ctx.fillStyle = '#fa3'; ctx.beginPath(); ctx.arc(-6, 0, 1.8, 0, 7); ctx.fill(); }
+        else { ctx.fillStyle = color; ctx.strokeStyle = '#111'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(5.5, 0); ctx.quadraticCurveTo(-1, -1.5, -4.5, -4.5); ctx.lineTo(-2.5, 0); ctx.lineTo(-4.5, 4.5); ctx.quadraticCurveTo(-1, 1.5, 5.5, 0); ctx.fill(); ctx.stroke(); }
       }
       return c.toDataURL();
     }
 
     // ---------- shapes ----------
-    hpBar(ctx, x, y, f) {
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - 6, y - 1.5, 12, 3);
-      ctx.fillStyle = f > 0.6 ? '#5bd68a' : f > 0.3 ? '#f2c14e' : '#ff5b4b'; ctx.fillRect(x - 6, y - 1.5, 12 * Math.max(0, f), 3);
-    }
-    rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    rrect(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
     star(ctx, x, y, R, r) {
       ctx.beginPath();
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r : R; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }

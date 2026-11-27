@@ -19,7 +19,7 @@
       this.queue = [];
       this.h = {};
       this.over = G.over || null;
-      this.terrDirty = false;
+      this.terrDirty = false; this.terrFull = false; this.dirtyTiles = [];
       this.refreshCaches();
     }
 
@@ -279,7 +279,7 @@
       const G = this.G;
       G.step++;
       if (G.step % IH.DAY_STEPS === 0) this.dayTick();
-      if (this.terrDirty) { this.terrDirty = false; this.emit('territory'); }
+      if (this.terrDirty) { const tl = this.terrFull ? null : this.dirtyTiles; this.terrDirty = false; this.terrFull = false; this.dirtyTiles = []; this.emit('territory', tl); }
       G.rngState = this.rng.getState();
     }
 
@@ -450,7 +450,7 @@
       const G = this.G, prev = G.owner[t];
       if (prev === c) return;
       G.owner[t] = c;
-      this.terrDirty = true;
+      this.terrDirty = true; this.dirtyTiles.push(t);
       const b = G.buildings[G.bldAt[t]];
       if (b) b.owner = c;
       const ci = G.cityAt[t];
@@ -472,7 +472,7 @@
       for (const p of G.projectiles) if (p.owner === x) p.dead = true;
       for (let i = 0; i < N; i++) G.war[x * N + i] = G.war[i * N + x] = 0;
       G.pending = G.pending.filter((r) => r.from !== x && r.to !== x);
-      this.terrDirty = true;
+      this.terrDirty = true; this.terrFull = true;
       this.notify(-1, '🏳️ ' + co.name + ' ยอมแพ้! ดินแดนทั้งหมดตกเป็นของ ' + this.cname(by), by === this.player ? 'good' : x === this.player ? 'bad' : 'war');
       this.checkOver();
     }
