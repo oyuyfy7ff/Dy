@@ -1,0 +1,202 @@
+<title>ทุ่งหิ่งห้อย</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a hushed night game
+   IDEA a jar lantern in a Thai rice field after dark
+   PICTURE the whole screen: layered night field, glowing fireflies, your jar
+   COLOUR indigo night #0b1033, firefly yellow-green #d8ff6a, moon cream, bat violet
+   TYPE Mitr (display) + Sarabun (text)
+   LAYOUT full-screen canvas; slim HUD top; centred card for start/end */
+:root{color-scheme:dark;--bg:#0b1033;--ink:#eef0ff;--glow:#d8ff6a;--dim:#9aa3d6;--warn:#ff7a8a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Sarabun,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;top:0;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));pointer-events:none;font-family:Mitr,sans-serif}
+.stat{display:flex;flex-direction:column;line-height:1.1}
+.stat b{font-size:28px;font-weight:600;color:var(--glow);font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--dim)}
+.meter{flex:1;max-width:260px;height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+.meter i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#f4c95d,var(--glow));transition:width .08s linear}
+.card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));padding:28px 24px;border-radius:18px;background:rgba(11,16,51,.78);border:1px solid rgba(216,255,106,.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);text-align:center}
+.card h1{font:600 clamp(32px,8vw,46px)/1.05 Mitr,sans-serif;letter-spacing:-.02em;margin:0 0 10px;color:var(--glow)}
+.card p{margin:0 0 8px;color:var(--ink)}
+.card ul{list-style:none;padding:0;margin:14px 0 18px;text-align:left;font-size:15px;color:var(--dim)}
+.card li{padding:4px 0}
+.card li b{color:var(--ink);font-weight:600}
+.big{font:600 64px/1 Mitr,sans-serif;color:var(--glow);margin:6px 0}
+button{font:600 18px Mitr,sans-serif;min-height:48px;padding:0 28px;border-radius:24px;border:0;background:var(--glow);color:#1b2208;cursor:pointer}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:active{transform:translateY(1px)}
+</style>
+
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="stat"><b id="sc">0</b><span>หิ่งห้อยในโหล</span></div>
+  <div class="meter" title="พลังตะเกียง"><i id="en"></i></div>
+  <div class="stat" style="text-align:right"><b id="tm">60</b><span>วินาที</span></div>
+</div>
+<div class="card" id="start">
+  <h1>ทุ่งหิ่งห้อย</h1>
+  <p>คืนนี้ลมเย็น หิ่งห้อยออกมาเต็มทุ่งนา เก็บใส่โหลให้ได้มากที่สุดใน 60 วินาที</p>
+  <ul>
+    <li><b>ลาก / เลื่อนเมาส์</b> พาโหลไปรอบทุ่ง</li>
+    <li><b>กดค้าง</b> จุดตะเกียง ดึงหิ่งห้อยเข้ามาหา แต่พลังจะลดลง</li>
+    <li><b>ระวังค้างคาว</b> มันชอบแสงไฟ ถ้าชนโหล หิ่งห้อยจะหนีไป 3 ตัว</li>
+  </ul>
+  <button id="go">เริ่มเก็บ</button>
+</div>
+<div class="card" id="end" hidden>
+  <p>ได้หิ่งห้อยทั้งหมด</p>
+  <div class="big" id="final">0</div>
+  <p id="best" style="color:var(--dim)"></p>
+  <button id="again">เล่นอีกรอบ</button>
+</div>
+
+<script>
+{
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const ROUND=60,LIGHT_R=140,CATCH_R=26;
+let W=0,H=0,DPR=1,bgLayer=null,seed=7;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const R=(a,b)=>a+Math.random()*(b-a);
+let state='intro',score=0,time=ROUND,energy=1,lit=false,best=0,shake=0,combo=0,lastCatch=-9;
+try{best=+localStorage.getItem('firefly-best')||0}catch(e){}
+const jar={x:0,y:0,tx:0,ty:0};
+let flies=[],bats=[],sparks=[],tAll=0,batTimer=0;
+
+function makeBg(){
+  bgLayer=document.createElement('canvas');bgLayer.width=W*DPR;bgLayer.height=H*DPR;
+  const g=bgLayer.getContext('2d');g.scale(DPR,DPR);seed=7;
+  const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#060a26');sky.addColorStop(.6,'#151c55');sky.addColorStop(1,'#1d2a5e');
+  g.fillStyle=sky;g.fillRect(0,0,W,H);
+  for(let i=0;i<W*H/2600;i++){g.fillStyle=`rgba(255,255,255,${.2+rnd()*.6})`;const s=rnd()*1.6+.3;g.fillRect(rnd()*W,rnd()*H*.6,s,s)}
+  const mx=W*.78,my=H*.2,mr=Math.max(26,Math.min(W,H)*.06);
+  const halo=g.createRadialGradient(mx,my,mr,mx,my,mr*4);halo.addColorStop(0,'rgba(255,240,200,.25)');halo.addColorStop(1,'rgba(255,240,200,0)');
+  g.fillStyle=halo;g.fillRect(0,0,W,H);
+  g.fillStyle='#fff3d6';g.beginPath();g.arc(mx,my,mr,0,7);g.fill();
+  g.fillStyle='rgba(200,185,150,.35)';[[.3,-.2,.18],[-.35,.25,.12],[.1,.4,.09]].forEach(([a,b,r])=>{g.beginPath();g.arc(mx+a*mr,my+b*mr,r*mr,0,7);g.fill()});
+  const hill=(base,amp,col,f)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+20;x+=20)g.lineTo(x,base+Math.sin(x*f+base)*amp+Math.sin(x*f*2.7)*amp*.4);g.lineTo(W,H);g.fill()};
+  hill(H*.55,H*.04,'#1a2160',.006);hill(H*.63,H*.03,'#121848',.009);
+  // palm silhouettes
+  const palm=(x,b,h)=>{g.strokeStyle='#0b1036';g.lineWidth=h*.035;g.beginPath();g.moveTo(x,b);g.quadraticCurveTo(x+h*.08,b-h*.5,x+h*.03,b-h);g.stroke();g.fillStyle='#0b1036';
+    for(let k=0;k<9;k++){const a=k/9*Math.PI*2;g.beginPath();g.moveTo(x+h*.03,b-h);g.quadraticCurveTo(x+h*.03+Math.cos(a)*h*.25,b-h-h*.12+Math.sin(a)*h*.08,x+h*.03+Math.cos(a)*h*.34,b-h+Math.abs(Math.sin(a))*h*.15+h*.05);g.quadraticCurveTo(x+h*.03+Math.cos(a)*h*.2,b-h-h*.02,x+h*.03,b-h);g.fill()}};
+  palm(W*.12,H*.66,H*.26);palm(W*.18,H*.66,H*.19);palm(W*.9,H*.67,H*.22);
+  // paddy field rows
+  const fld=g.createLinearGradient(0,H*.66,0,H);fld.addColorStop(0,'#0f1a3c');fld.addColorStop(1,'#08102a');
+  g.fillStyle=fld;g.fillRect(0,H*.66,W,H);
+  g.strokeStyle='rgba(120,140,220,.12)';g.lineWidth=1;
+  for(let i=0;i<7;i++){const y=H*.68+Math.pow(i/7,1.6)*H*.32;g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  // rice stalks
+  for(let i=0;i<W/3;i++){const x=rnd()*W,y=H*.68+rnd()*H*.32,h=8+(y-H*.66)/H*90;g.strokeStyle=`rgba(${30+rnd()*20},${60+rnd()*40},${70+rnd()*30},.9)`;g.lineWidth=1+(y/H)*1.4;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+R(-4,4),y-h*.6,x+R(-8,8),y-h);g.stroke()}
+}
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);makeBg();if(!jar.x){jar.x=jar.tx=W*.5;jar.y=jar.ty=H*.62}}
+const ro=new ResizeObserver(resize);ro.observe(document.body);resize();
+
+function spawnFly(){return{x:R(0,W),y:R(H*.25,H*.92),vx:R(-.4,.4),vy:R(-.3,.3),ph:R(0,7),sp:R(1.5,3.5)}}
+function reset(){score=0;time=ROUND;energy=1;flies=[];bats=[];sparks=[];batTimer=8;combo=0;for(let i=0;i<36;i++)flies.push(spawnFly())}
+for(let i=0;i<40;i++)flies.push(spawnFly());
+bats.push({x:W*.3,y:H*.3,vx:1.2,vy:0,ph:0});
+
+function setTarget(e){const touch=e.pointerType==='touch';jar.tx=e.clientX;jar.ty=e.clientY-(touch?60:0)}
+cv.addEventListener('pointermove',setTarget);
+cv.addEventListener('pointerdown',e=>{setTarget(e);if(state==='play')lit=true});
+addEventListener('pointerup',()=>lit=false);addEventListener('pointercancel',()=>lit=false);
+addEventListener('keydown',e=>{if(e.code==='Space'){lit=state==='play';e.preventDefault()}});
+addEventListener('keyup',e=>{if(e.code==='Space')lit=false});
+
+function start(){reset();state='play';$('start').hidden=true;$('end').hidden=true}
+$('go').onclick=start;$('again').onclick=start;
+function finish(){state='over';lit=false;if(score>best){best=score;try{localStorage.setItem('firefly-best',best)}catch(e){}}
+  $('final').textContent=score;$('best').textContent=score>=best&&score>0?'สถิติใหม่ของคุณ!':'สถิติดีที่สุด '+best+' ตัว';$('end').hidden=false}
+
+function update(dt){
+  tAll+=dt;
+  jar.x+=(jar.tx-jar.x)*Math.min(1,dt*12);jar.y+=(jar.ty-jar.y)*Math.min(1,dt*12);
+  const on=lit&&energy>0.02;
+  if(state==='play'){
+    time-=dt;if(time<=0){time=0;finish()}
+    energy=on?Math.max(0,energy-dt*.35):Math.min(1,energy+dt*.18);
+    batTimer-=dt;if(batTimer<=0&&bats.length<1+Math.floor((ROUND-time)/18)){const l=Math.random()<.5;bats.push({x:l?-30:W+30,y:R(H*.15,H*.6),vx:l?2:-2,vy:0,ph:0});batTimer=R(5,9)}
+  }
+  for(const f of flies){
+    f.ph+=dt*f.sp;
+    f.vx+=R(-.08,.08);f.vy+=R(-.08,.08);
+    const dx=jar.x-f.x,dy=jar.y-f.y,d=Math.hypot(dx,dy)||1;
+    if(on&&d<LIGHT_R){const k=(1-d/LIGHT_R)*.16;f.vx+=dx/d*k;f.vy+=dy/d*k}
+    else if(!on&&d<70&&state==='play'){f.vx-=dx/d*.12;f.vy-=dy/d*.12}
+    if(f.y<H*.2)f.vy+=.05;if(f.y>H*.95)f.vy-=.08;
+    const sp=Math.hypot(f.vx,f.vy),mx=on&&d<LIGHT_R?1.9:1.1;if(sp>mx){f.vx*=mx/sp;f.vy*=mx/sp}
+    f.x+=f.vx*dt*60;f.y+=f.vy*dt*60;
+    if(f.x<-20)f.x=W+20;if(f.x>W+20)f.x=-20;
+    if(state==='play'&&d<CATCH_R){
+      combo=tAll-lastCatch<1.2?combo+1:1;lastCatch=tAll;score+=1;
+      for(let i=0;i<8;i++)sparks.push({x:f.x,y:f.y,vx:R(-2,2),vy:R(-2,1),l:1});
+      Object.assign(f,spawnFly(),{x:Math.random()<.5?-15:W+15});
+    }
+  }
+  for(const b of bats){
+    b.ph+=dt*14;
+    const dx=jar.x-b.x,dy=jar.y-b.y,d=Math.hypot(dx,dy)||1;
+    if(on&&d<LIGHT_R*1.8){b.vx+=dx/d*.12;b.vy+=dy/d*.12}else{b.vy+=Math.sin(tAll*1.3+b.x*.01)*.05;b.vy+=((H*.35)-b.y)*.0006}
+    const sp=Math.hypot(b.vx,b.vy),mx=on?3.4:2.2;if(sp>mx){b.vx*=mx/sp;b.vy*=mx/sp}
+    b.x+=b.vx*dt*60;b.y+=b.vy*dt*60;
+    if(b.x<-60)b.vx=Math.abs(b.vx);if(b.x>W+60)b.vx=-Math.abs(b.vx);
+    if(state==='play'&&d<30&&!b.cool){
+      const lost=Math.min(3,score);score-=lost;shake=.4;b.cool=1.2;b.vx=-b.vx*2;b.vy=-3;
+      for(let i=0;i<lost;i++)flies.push({...spawnFly(),x:jar.x,y:jar.y,vx:R(-3,3),vy:R(-3,0)});
+    }
+    if(b.cool)b.cool=Math.max(0,b.cool-dt)||0;
+  }
+  sparks=sparks.filter(s=>(s.x+=s.vx,s.y+=s.vy,s.vy+=.05,s.l-=dt*1.6)>0);
+  shake=Math.max(0,shake-dt);
+}
+
+function drawJar(on){
+  const x=jar.x,y=jar.y,a=energy;
+  if(on){const g=cx.createRadialGradient(x,y,4,x,y,LIGHT_R);g.addColorStop(0,`rgba(255,225,140,${.35*a+.1})`);g.addColorStop(1,'rgba(255,225,140,0)');cx.fillStyle=g;cx.beginPath();cx.arc(x,y,LIGHT_R,0,7);cx.fill()}
+  const glow=Math.min(1,score/40);
+  cx.fillStyle=`rgba(216,255,106,${.08+glow*.3})`;cx.beginPath();cx.arc(x,y+4,30,0,7);cx.fill();
+  cx.fillStyle='rgba(180,210,255,.22)';cx.strokeStyle='rgba(220,235,255,.8)';cx.lineWidth=2;
+  cx.beginPath();cx.moveTo(x-14,y-16);cx.lineTo(x-14,y-12);cx.quadraticCurveTo(x-22,y-8,x-22,y+4);cx.lineTo(x-22,y+18);cx.quadraticCurveTo(x-22,y+26,x-14,y+26);cx.lineTo(x+14,y+26);cx.quadraticCurveTo(x+22,y+26,x+22,y+18);cx.lineTo(x+22,y+4);cx.quadraticCurveTo(x+22,y-8,x+14,y-12);cx.lineTo(x+14,y-16);cx.closePath();cx.fill();cx.stroke();
+  cx.fillStyle='#8a5a3a';cx.fillRect(x-16,y-22,32,7);
+  cx.fillStyle='rgba(255,255,255,.35)';cx.fillRect(x-17,y-4,3,18);
+  const n=Math.min(score,14);for(let i=0;i<n;i++){const px=x+Math.sin(i*2.3+tAll*1.7)*13,py=y+8+Math.cos(i*1.7+tAll*1.3)*12;cx.fillStyle=`rgba(216,255,106,${.5+.5*Math.sin(tAll*4+i)})`;cx.beginPath();cx.arc(px,py,2.2,0,7);cx.fill()}
+  if(on){cx.fillStyle='#ffd77a';cx.beginPath();cx.ellipse(x,y+4,4,7,0,0,7);cx.fill()}
+}
+function drawBat(b){
+  const w=Math.sin(b.ph)*10,s=1;cx.save();cx.translate(b.x,b.y);if(b.vx<0)cx.scale(-1,1);
+  cx.fillStyle=b.cool?'#ff7a8a':'#3a2b5c';cx.strokeStyle='#5c4a8a';cx.lineWidth=1;
+  cx.beginPath();cx.moveTo(0,0);cx.quadraticCurveTo(-10,-8-w,-26,-4-w);cx.quadraticCurveTo(-18,2,-14,4);cx.quadraticCurveTo(-8,2,0,6);cx.quadraticCurveTo(8,2,14,4);cx.quadraticCurveTo(18,2,26,-4-w);cx.quadraticCurveTo(10,-8-w,0,0);cx.fill();
+  cx.beginPath();cx.ellipse(0,2,6,7,0,0,7);cx.fill();
+  cx.beginPath();cx.moveTo(-4,-4);cx.lineTo(-3,-10);cx.lineTo(0,-5);cx.lineTo(3,-10);cx.lineTo(4,-4);cx.fill();
+  cx.fillStyle='#ffe28a';cx.fillRect(2,0,2,2);cx.restore();
+}
+function draw(){
+  cx.save();if(shake)cx.translate(R(-6,6)*shake*2,R(-6,6)*shake*2);
+  cx.drawImage(bgLayer,0,0,W,H);
+  const on=lit&&energy>0.02&&state==='play';
+  cx.globalCompositeOperation='lighter';
+  for(const f of flies){const b=Math.max(0,Math.sin(f.ph))**3;const r=2+b*10;
+    const g=cx.createRadialGradient(f.x,f.y,0,f.x,f.y,r+6);g.addColorStop(0,`rgba(230,255,150,${.25+b*.75})`);g.addColorStop(1,'rgba(150,255,80,0)');
+    cx.fillStyle=g;cx.beginPath();cx.arc(f.x,f.y,r+6,0,7);cx.fill()}
+  for(const s of sparks){cx.fillStyle=`rgba(230,255,150,${s.l})`;cx.fillRect(s.x,s.y,2,2)}
+  cx.globalCompositeOperation='source-over';
+  for(const b of bats)drawBat(b);
+  drawJar(on||state==='intro');
+  if(state==='play'&&combo>2&&tAll-lastCatch<1){cx.font='600 18px Mitr,sans-serif';cx.fillStyle='#d8ff6a';cx.textAlign='center';cx.fillText('ต่อเนื่อง x'+combo,jar.x,jar.y-38)}
+  cx.restore();
+  $('sc').textContent=score;$('tm').textContent=Math.ceil(time);$('en').style.width=(energy*100)+'%';
+  $('tm').style.color=time<10&&state==='play'?'var(--warn)':'';
+}
+let last=performance.now();
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;
+  if(state==='intro'){jar.tx=W*.5+Math.sin(t/1400)*W*.12;jar.ty=H*.7+Math.cos(t/1100)*20;lit=true}
+  update(dt);if(state==='intro')lit=false;draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
