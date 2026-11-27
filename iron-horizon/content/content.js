@@ -32,29 +32,35 @@
       ARMS: { name: 'โรงงานอาวุธ', desc: 'ผลิตรถถัง', cost: { money: 500, metal: 40 }, time: 10, hp: 150, upkeep: { money: 3 } },
       AIRBASE: { name: 'ฐานโดรน', desc: 'ผลิตและปล่อยโดรน', cost: { money: 600, metal: 30 }, time: 10, hp: 150, upkeep: { money: 3 } },
       SILO: { name: 'ฐานขีปนาวุธ', desc: 'ผลิตและยิงขีปนาวุธ', cost: { money: 900, metal: 60, oil: 20 }, time: 14, hp: 200, upkeep: { money: 4 } },
+      AIRFIELD: { name: 'ฐานทัพอากาศ', desc: 'รันเวย์และโรงเก็บเครื่องบิน ผลิตเครื่องบินขับไล่โจมตี', cost: { money: 900, metal: 60, oil: 10 }, time: 12, hp: 220, upkeep: { money: 4 } },
       AA: {
         name: 'ต่อต้านอากาศยาน', desc: 'ยิงสกัดโดรนและขีปนาวุธในรัศมี 7 ช่อง', cost: { money: 350, metal: 20 }, time: 6, hp: 120, upkeep: { money: 2 },
-        aa: { radius: 7, reload: 1.2, chance: { DRONE: 0.6, MISSILE: 0.3 } },
+        aa: { radius: 7, reload: 1.2, chance: { DRONE: 0.6, MISSILE: 0.3, JET: 0.22 } },
       },
     },
 
     units: {
       INFANTRY: { name: 'ทหารราบ', cost: { money: 100, food: 10 }, time: 3, from: 'BARRACKS', hp: 100, atk: 9, speed: 1.3, range: 1.4, upkeep: { money: 1, food: 1 } },
+      ARTILLERY: { name: 'ปืนใหญ่อัตตาจร', cost: { money: 380, metal: 25, oil: 4 }, time: 7, from: 'ARMS', hp: 90, atk: 15, speed: 1.2, range: 3.6, upkeep: { money: 2, oil: 1 } },
       TANK: { name: 'รถถัง', cost: { money: 320, metal: 20, oil: 6 }, time: 6, from: 'ARMS', hp: 220, atk: 22, speed: 2.0, range: 1.7, upkeep: { money: 2, oil: 1 } },
     },
 
     weapons: {
       DRONE: { name: 'โดรนพลีชีพ', cost: { money: 120, metal: 4, oil: 2 }, time: 2, from: 'AIRBASE', speed: 5, range: 30, dmg: 80, radius: 1.3 },
+      JET: { name: 'เครื่องบินขับไล่โจมตี', cost: { money: 700, metal: 40, oil: 15 }, time: 8, from: 'AIRFIELD', speed: 9, range: 45, dmg: 120, radius: 2.0, reusable: true },
       MISSILE: { name: 'ขีปนาวุธ', cost: { money: 450, metal: 15, oil: 8 }, time: 5, from: 'SILO', speed: 14, range: 80, dmg: 170, radius: 2.6 },
     },
 
     start: { money: 1500, food: 120, metal: 60, oil: 30 },
 
+    // ตลาด: ขายทรัพยากรส่วนเกินเป็นเงิน (ราคาต่อหน่วย)
+    market: { food: 2, metal: 4, oil: 6 },
+
     // ระดับความยาก: ปรับเฉพาะ AI
     // units = ตัวคูณขนาดกองทัพ, warDay = วันแรกที่ AI จะบุกผู้เล่นได้, warMul = ต้องแข็งกว่าผู้เล่นกี่เท่าจึงจะบุก, income = ตัวคูณรายได้เงิน
     difficulty: {
-      easy: { name: 'ง่าย', units: 0.5, warDay: 110, warMul: 1.6, income: 0.8 },
-      normal: { name: 'ปกติ', units: 1, warDay: 50, warMul: 1.1, income: 1 },
+      easy: { name: 'ง่าย', units: 0.5, warDay: 120, warMul: 1.8, income: 0.75 },
+      normal: { name: 'ปกติ', units: 0.85, warDay: 60, warMul: 1.3, income: 0.95 },
       hard: { name: 'ยาก', units: 1.25, warDay: 25, warMul: 0.9, income: 1.2 },
     },
   };

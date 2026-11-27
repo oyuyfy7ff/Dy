@@ -91,6 +91,7 @@
         case 'stop': run('stop', { ids: [...this.R.selected] }); break;
         case 'launch': this.setMode({ kind: 'launch', weapon: v }); if (innerWidth < 720) this.openTab(null); break;
         case 'war': run('war', { target: +v }); break;
+        case 'sell': run('sell', { res: v, amount: +w }); break;
         case 'peace': run('peace', { target: +v }); break;
         case 'focus': { const co = g.G.countries[+v]; if (co.capital >= 0) this.R.centerOn(co.capital); break; }
         case 'home': this.R.centerOn(this.me.capital); break;
@@ -324,7 +325,13 @@
     }
 
     tab_build() {
-      let h = '<div class="grid">';
+      const me = this.me, M = C.market;
+      let h = '<div class="market"><span class="lb">ตลาด ขายส่วนเกิน</span>';
+      for (const k in M) {
+        const amt = Math.floor(Math.min(me.res[k], 50));
+        h += `<button class="sm" data-act="sell:${k}:50" ${me.res[k] >= 50 ? '' : 'disabled'}>${I(k)}ขาย 50 <span class="chip">${I('money')}+${50 * M[k]}</span></button>`;
+      }
+      h += '</div><div class="grid">';
       for (const [k, d] of Object.entries(BL)) {
         const on = this.mode && this.mode.kind === 'build' && this.mode.type === k;
         const n = this.game.buildingsOf(this.game.G.player, k).length;
@@ -337,10 +344,10 @@
     tab_army() {
       const g = this.game, p = g.G.player, me = this.me;
       const us = g.unitsOf(p);
-      const cnt = { INFANTRY: 0, TANK: 0 };
+      const cnt = {}; for (const k in UN) cnt[k] = 0;
       for (const u of us) cnt[u.type]++;
       const q = me.queue.filter((x) => UN[x.type]);
-      let h = `<div class="stats"><div class="stat"><div class="k">ทหารราบ</div><div class="v num">${cnt.INFANTRY}</div></div><div class="stat"><div class="k">รถถัง</div><div class="v num">${cnt.TANK}</div></div>
+      let h = `<div class="stats"><div class="stat"><div class="k">ทหารราบ</div><div class="v num">${cnt.INFANTRY}</div></div><div class="stat"><div class="k">รถถัง / ปืนใหญ่</div><div class="v num">${cnt.TANK} / ${cnt.ARTILLERY}</div></div>
         <div class="stat"><div class="k">กำลังฝึก</div><div class="v num">${q.length}</div></div><div class="stat"><div class="k">เลือกอยู่</div><div class="v num" style="color:var(--accent)">${this.R.selected.size}</div></div></div><div class="grid">`;
       for (const [k, d] of Object.entries(UN)) {
         const ok = g.buildingsOf(p, d.from, true).length > 0;
@@ -361,8 +368,8 @@
       for (const [k, d] of Object.entries(WP)) {
         const ok = g.buildingsOf(p, d.from, true).length > 0;
         const q = me.queue.filter((x) => x.type === k).length;
-        h += `<div class="card weapon"><div class="top"><span class="th">${this.thumb('w', k)}</span><div><div class="nm">${d.name}</div><div class="ds">ระยะ ${d.range} ช่อง · แรง ${d.dmg}</div></div>
-          <div class="stock"><b class="num">${me.stock[k]}</b><small>${q ? 'ผลิตอีก ' + q : 'ในคลัง'}</small></div></div>
+        h += `<div class="card weapon"><div class="top"><span class="th">${this.thumb('w', k)}</span><div><div class="nm">${d.name}</div><div class="ds">ระยะ ${d.range} ช่อง · แรง ${d.dmg}${d.reusable ? ' · บินกลับฐาน ใช้ซ้ำได้' : ''}</div></div>
+          <div class="stock"><b class="num">${me.stock[k] || 0}</b><small>${q ? 'ผลิตอีก ' + q : 'ในคลัง'}</small></div></div>
           ${ok ? this.costs(d.cost, d.time) : `<span class="lock">${I('lock')}ต้องมี${BL[d.from].name}</span>`}
           <div class="acts"><button class="sm" data-act="train:${k}" ${ok ? '' : 'disabled'}>${I('plus')}ผลิต</button><button class="sm danger" data-act="launch:${k}" ${me.stock[k] > 0 ? '' : 'disabled'}>${I('target')}ยิง</button></div></div>`;
       }

@@ -167,7 +167,7 @@
       id: c, name: makeName(rng, usedNames, CSUF), color: COLORS[c % COLORS.length], capital: t,
       ai: c !== opts.player || !!opts.allAi, alive: true,
       res: Object.assign({}, C.start), income: { money: 0, food: 0, metal: 0, oil: 0 },
-      stock: { DRONE: 0, MISSILE: 0 }, queue: [], shortage: {},
+      stock: { DRONE: 0, MISSILE: 0, JET: 0 }, queue: [], shortage: {},
     }));
 
     return {

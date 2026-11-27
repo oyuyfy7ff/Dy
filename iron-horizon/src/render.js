@@ -9,7 +9,7 @@
 
   const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const shadeHex = (h, f) => { const [r, g, b] = rgb(h); const c = (v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f))); return `rgb(${c(r)},${c(g)},${c(b)})`; };
-  const BCOL = { FARM: '#c9a93a', MINE: '#7d8794', OILWELL: '#3c3f46', FACTORY: '#a8693f', BARRACKS: '#5f7a3e', ARMS: '#4f5d6c', AIRBASE: '#3f6f93', SILO: '#6a4f86', AA: '#9a3b3b' };
+  const BCOL = { AIRFIELD: '#5f7f9a', FARM: '#c9a93a', MINE: '#7d8794', OILWELL: '#3c3f46', FACTORY: '#a8693f', BARRACKS: '#5f7a3e', ARMS: '#4f5d6c', AIRBASE: '#3f6f93', SILO: '#6a4f86', AA: '#9a3b3b' };
 
   // น้ำหนัก spline 4 จุดต่อพิกเซลย่อย: cr = Catmull-Rom (ผ่านจุดจริง), bs = B-spline (เนียน)
   function kernels(os) {
@@ -358,8 +358,9 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#10305c'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
       ctx.setTransform(z, 0, 0, z, -this.cam.x * z, -this.cam.y * z);
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
       ctx.drawImage(this.terrainCanvas, 0, 0, G.W * T, G.H * T);
+      ctx.imageSmoothingQuality = 'low'; // ภาพย่อยจำนวนมาก ใช้คุณภาพเร็วกว่า
       if (this.cam.z > 1.3) {
         if (!this.grain) {
           const gc = document.createElement('canvas'); gc.width = gc.height = 64; const gx = gc.getContext('2d'); const r = IH.makeRng(7);
@@ -563,6 +564,7 @@
         case 'ARMS': this.rrect(c, -5.5, -1, 9, 4.5, 2); c.fill(); c.beginPath(); c.arc(-1, -1.5, 2.2, Math.PI, 0); c.fill(); c.fillRect(1, -2.6, 5, 1.3); break;
         case 'AIRBASE': c.moveTo(0, -5.5); c.lineTo(1.3, -1); c.lineTo(5.5, 1.5); c.lineTo(1.3, 1.5); c.lineTo(0.8, 4); c.lineTo(2.2, 5); c.lineTo(-2.2, 5); c.lineTo(-0.8, 4); c.lineTo(-1.3, 1.5); c.lineTo(-5.5, 1.5); c.lineTo(-1.3, -1); c.closePath(); c.fill(); break;
         case 'SILO': c.moveTo(0, -6); c.quadraticCurveTo(2.3, -3, 2, 3); c.lineTo(-2, 3); c.quadraticCurveTo(-2.3, -3, 0, -6); c.fill(); c.beginPath(); c.moveTo(-2, 1); c.lineTo(-4, 5); c.lineTo(-1, 3.5); c.moveTo(2, 1); c.lineTo(4, 5); c.lineTo(1, 3.5); c.fill(); break;
+        case 'AIRFIELD': c.moveTo(5.5, 0); c.lineTo(1, -1); c.lineTo(-1.5, -5.5); c.lineTo(-3, -5.5); c.lineTo(-2, -1); c.lineTo(-4.5, -1); c.lineTo(-5.5, -3); c.lineTo(-6, -3); c.lineTo(-5.5, 0); c.lineTo(-6, 3); c.lineTo(-5.5, 3); c.lineTo(-4.5, 1); c.lineTo(-2, 1); c.lineTo(-3, 5.5); c.lineTo(-1.5, 5.5); c.lineTo(1, 1); c.closePath(); c.fill(); break;
         case 'AA': c.moveTo(-3.5, 4); c.lineTo(1.5, -5); c.moveTo(-0.5, 4); c.lineTo(4.5, -5); c.stroke(); c.beginPath(); c.arc(0, 4, 3.5, Math.PI, 0); c.fill(); break;
       }
       }), wx - T, wy - T, T * 2, T * 2);
@@ -579,78 +581,94 @@
 
     // ---------- โมเดลละเอียด (ตอนซูมใกล้) ----------
     drawBuildingModel(ctx, b, wx, wy, now) {
-      const M = IH.Models, col = this.G.countries[b.owner].color, sz = 2.5 * T, k = 1.25 * 0.92 * T / 2;
+      const M = IH.Models, col = this.G.countries[b.owner].color, pal = b.owner % 4, SC = 1.08;
+      const img = M.building(b.type, col, pal), sz = img.size * T * SC, k = (T / 2) * SC;
       ctx.save();
       if (b.progress < 1) ctx.globalAlpha = 0.5;
-      ctx.drawImage(M.building(b.type, col), wx - sz / 2, wy - sz / 2, sz, sz);
+      ctx.drawImage(img, wx - sz / 2, wy - sz / 2, sz, sz);
       if (b.type === 'AA') {
         const a = this.aaAng && this.aaAng.has(b.tile) ? this.aaAng.get(b.tile) : -0.7 + Math.sin(now / 2500 + b.id) * 0.6;
-        const ts = 2.2 * 1.25 * T;
-        ctx.translate(wx, wy); ctx.rotate(a); ctx.drawImage(M.aaTurret(col), -ts / 2, -ts / 2, ts, ts);
+        const L = M.samLauncher(col, pal), ls = L.size * T * SC * 0.9;
+        ctx.save(); ctx.translate(wx + 0.12 * k, wy - 0.1 * k); ctx.rotate(a); ctx.drawImage(L, -ls / 2, -ls / 2, ls, ls); ctx.restore();
+        const R = M.radarDish(), rs = R.size * T * SC * 0.7;
+        ctx.save(); ctx.translate(wx - 0.55 * k, wy + 0.55 * k); ctx.rotate(now / 600 + b.id); ctx.drawImage(R, -rs / 2, -rs / 2, rs, rs); ctx.restore();
       }
       ctx.restore();
       if (b.progress < 1) {
-        ctx.strokeStyle = 'rgba(255,210,90,0.9)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
-        this.rrect(ctx, wx - T * 0.55, wy - T * 0.55, T * 1.1, T * 1.1, 3); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255,210,90,0.95)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+        this.rrect(ctx, wx - T * 0.55, wy - T * 0.55, T * 1.1, T * 1.1, 4); ctx.stroke(); ctx.setLineDash([]);
         ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, wy, T * 0.2, 0, 7); ctx.stroke();
         ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.arc(wx, wy, T * 0.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.progress); ctx.stroke();
         return;
       }
       if (b.type === 'FACTORY') {
-        for (const cy of [-0.45, 0.3]) for (let i = 0; i < 4; i++) {
-          const ph = ((now / 1600 + i / 4 + cy) % 1 + 1) % 1;
-          const px = wx + 0.7 * k + ph * 6, py = wy + cy * k - ph * 14, r = 1.5 + ph * 4;
-          ctx.fillStyle = `rgba(200,200,200,${0.5 * (1 - ph)})`; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+        for (const cy of [-0.62, -0.1]) for (let i = 0; i < 5; i++) {
+          const ph = ((now / 1700 + i / 5 + cy) % 1 + 1) % 1;
+          const px = wx + 0.62 * k + ph * 7, py = wy + cy * k - ph * 16, r = 1.4 + ph * 4.5;
+          ctx.fillStyle = `rgba(205,205,200,${0.55 * (1 - ph)})`; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
         }
       } else if (b.type === 'OILWELL') {
-        const a = Math.sin(now / 400 + b.id) * 0.35, cx = wx - 0.2 * k, cy = wy;
-        ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(cx - Math.cos(a) * 0.55 * k, cy - Math.sin(a) * 0.2 * k); ctx.lineTo(cx + Math.cos(a) * 0.45 * k, cy + Math.sin(a) * 0.2 * k); ctx.stroke();
-        ctx.fillStyle = '#e1a23a'; ctx.beginPath(); ctx.arc(cx - Math.cos(a) * 0.55 * k, cy - Math.sin(a) * 0.2 * k, 1.8, 0, 7); ctx.fill();
-        ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(cx, cy, 1.4, 0, 7); ctx.fill();
+        for (const [px, py] of [[-0.42, -0.45], [-0.42, 0.5]]) {
+          const a = Math.sin(now / 420 + b.id + py * 3) * 0.32, cx = wx + px * k, cy = wy + py * k, L = 0.34 * k;
+          ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(cx - L * Math.cos(a), cy - L * 0.35 * Math.sin(a)); ctx.lineTo(cx + L * 0.7 * Math.cos(a), cy + L * 0.25 * Math.sin(a)); ctx.stroke();
+          ctx.fillStyle = '#d99a2b'; ctx.beginPath(); ctx.arc(cx - L * Math.cos(a), cy - L * 0.35 * Math.sin(a), 2, 0, 7); ctx.fill();
+        }
+        const fx = wx - 0.72 * k, fy = wy + 0.05 * k, fl = 1 + Math.sin(now / 90) * 0.25;
+        const g = ctx.createRadialGradient(fx, fy - 2, 0, fx, fy - 2, 4 * fl); g.addColorStop(0, 'rgba(255,245,200,1)'); g.addColorStop(0.5, 'rgba(255,150,40,0.8)'); g.addColorStop(1, 'rgba(255,80,20,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(fx, fy - 2, 4 * fl, 0, 7); ctx.fill();
       }
       const mh = BL[b.type].hp;
-      if (b.hp < mh) this.ring(ctx, wx + T * 0.42, wy - T * 0.42, T * 0.13, b.hp / mh);
+      if (b.hp < mh) this.ring(ctx, wx + T * 0.45, wy - T * 0.45, T * 0.13, b.hp / mh);
     }
 
     drawUnitModel(ctx, u, x, y, col, dt, now) {
-      const M = IH.Models;
+      const M = IH.Models, pal = u.owner % 4, US = 1.5;
       const A = this.uAng || (this.uAng = new Map());
       let st = A.get(u.id);
       const want = u.dir || 0, wantT = u.eng && u.fx !== undefined ? Math.atan2(u.fy - u.y, u.fx - u.x) : want;
       if (!st) { st = { h: want, t: wantT, seen: now }; A.set(u.id, st); }
       const turn = (a, b, r) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + Math.max(-r, Math.min(r, d)); };
-      st.h = turn(st.h, want, dt * 5); st.t = turn(st.t, wantT, dt * 7); st.seen = now;
-      const sel = this.selected.has(u.id), r = T * 0.6;
+      st.h = turn(st.h, want, dt * 4); st.t = turn(st.t, wantT, dt * 6); st.seen = now;
+      const sel = this.selected.has(u.id), r = T * 0.62;
       if (sel) {
         const pulse = 1 + Math.sin(now / 180) * 0.06;
         ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 2.5]); ctx.lineDashOffset = now / 80;
         ctx.beginPath(); ctx.ellipse(x, y, (r + 3) * pulse, (r + 1) * pulse, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
       }
       // วงสีประเทศใต้หน่วย ช่วยแยกฝ่าย
-      ctx.fillStyle = col; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.ellipse(x, y + 1, r, r * 0.8, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.ellipse(x, y + 1, r * 0.78, r * 0.62, 0, 0, 7); ctx.stroke();
+      ctx.fillStyle = col; ctx.globalAlpha = 0.1; ctx.fill(); ctx.globalAlpha = 1;
+      const draw = (img, ang, ox) => { const s = img.size * T * US; ctx.save(); ctx.rotate(ang); if (ox) ctx.translate(ox, 0); ctx.drawImage(img, -s / 2, -s / 2, s, s); ctx.restore(); };
       ctx.save(); ctx.translate(x, y);
-      if (u.type === 'TANK') {
-        ctx.save(); ctx.rotate(st.h); ctx.drawImage(M.tankHull(col), -T * 1.3, -T * 1.3, T * 2.6, T * 2.6); ctx.restore();
-        ctx.rotate(st.t); ctx.drawImage(M.tankTurret(col), -T * 1.56, -T * 1.56, T * 3.12, T * 3.12);
-        if (u.eng && ((now / 110) | 0) % 4 === 0) { const g = ctx.createRadialGradient(T * 1.3, 0, 0, T * 1.3, 0, 6); g.addColorStop(0, 'rgba(255,240,170,1)'); g.addColorStop(1, 'rgba(255,140,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(T * 1.3, 0, 6, 0, 7); ctx.fill(); }
+      if (u.type === 'TANK' || u.type === 'ARTILLERY') {
+        const tank = u.type === 'TANK';
+        draw(tank ? M.tankHull(col, pal) : M.sphHull(col, pal), st.h);
+        const piv = tank ? -0.02 : -0.32; // จุดหมุนป้อม (หน่วยครึ่งช่อง)
+        ctx.save(); ctx.rotate(st.h); ctx.translate(piv * T / 2 * US, 0); ctx.rotate(st.t - st.h);
+        const tur = tank ? M.tankTurret(col, pal) : M.sphTurret(col, pal), ts = tur.size * T * US; ctx.drawImage(tur, -ts / 2, -ts / 2, ts, ts);
+        if (u.eng && ((now / (tank ? 110 : 260)) | 0) % 4 === 0) {
+          const mx = (tank ? 1.24 : 1.5) * T / 2 * US, g = ctx.createRadialGradient(mx, 0, 0, mx, 0, tank ? 6 : 9);
+          g.addColorStop(0, 'rgba(255,245,190,1)'); g.addColorStop(1, 'rgba(255,140,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx, 0, tank ? 6 : 9, 0, 7); ctx.fill();
+        }
+        ctx.restore();
       } else {
         const bob = u.path ? Math.sin(now / 120 + u.id) * 0.6 : 0;
-        ctx.rotate(st.t); ctx.translate(bob, 0); ctx.drawImage(M.squad(col), -T * 1.4, -T * 1.4, T * 2.8, T * 2.8);
-        if (u.eng && ((now / 90) | 0) % 3 === 0) { ctx.fillStyle = 'rgba(255,235,150,0.95)'; ctx.beginPath(); ctx.arc(T * 0.62, T * 0.12, 1.6, 0, 7); ctx.arc(T * 0.05, T * 0.6, 1.4, 0, 7); ctx.fill(); }
+        draw(M.squad(col, pal), st.t, bob);
+        if (u.eng && ((now / 90) | 0) % 3 === 0) { ctx.rotate(st.t); ctx.fillStyle = 'rgba(255,235,150,0.95)'; ctx.beginPath(); ctx.arc(T * 0.62, T * 0.05, 1.6, 0, 7); ctx.arc(T * 0.2, -T * 0.4, 1.4, 0, 7); ctx.arc(T * 0.2, T * 0.42, 1.4, 0, 7); ctx.fill(); }
       }
       ctx.restore();
       const hpf = u.hp / UN[u.type].hp;
       if (hpf < 0.999) {
-        ctx.fillStyle = 'rgba(0,0,0,0.55)'; this.rrect(ctx, x - 7, y - r - 5, 14, 3.4, 1.7); ctx.fill();
-        ctx.fillStyle = hpf > 0.6 ? '#4fd98b' : hpf > 0.3 ? '#ffc23d' : '#ff5148'; this.rrect(ctx, x - 6.5, y - r - 4.5, 13 * Math.max(0.05, hpf), 2.4, 1.2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'; this.rrect(ctx, x - 7, y - r - 6, 14, 3.4, 1.7); ctx.fill();
+        ctx.fillStyle = hpf > 0.6 ? '#4fd98b' : hpf > 0.3 ? '#ffc23d' : '#ff5148'; this.rrect(ctx, x - 6.5, y - r - 5.5, 13 * Math.max(0.05, hpf), 2.4, 1.2); ctx.fill();
       }
     }
 
     // หน่วยทหาร: เหรียญกลมแบบสัญลักษณ์แผนที่ทหาร (ทหารราบ = กากบาท, รถถัง = วงรีสายพาน)
     drawUnit(ctx, type, x, y, col, hpf, sel, now) {
-      const r = T * (type === 'TANK' ? 0.44 : 0.38);
+      const r = T * (type === 'INFANTRY' ? 0.38 : 0.44);
       if (sel) {
         const pulse = 1 + Math.sin(now / 180) * 0.08;
         ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 2.5]); ctx.lineDashOffset = now / 80;
@@ -663,6 +681,7 @@
       c.lineWidth = 1.3; c.lineCap = 'round';
       const w = r * 0.62, h = r * 0.42;
       if (type === 'TANK') { c.beginPath(); c.ellipse(x, y, w * 0.85, h * 0.62, 0, 0, 7); c.stroke(); }
+      else if (type === 'ARTILLERY') { c.fillStyle = 'rgba(255,255,255,0.95)'; c.beginPath(); c.arc(x, y, r * 0.22, 0, 7); c.fill(); }
       else { c.beginPath(); c.moveTo(x - w * 0.75, y - h * 0.75); c.lineTo(x + w * 0.75, y + h * 0.75); c.moveTo(x + w * 0.75, y - h * 0.75); c.lineTo(x - w * 0.75, y + h * 0.75); c.stroke(); }
       }), x - T, y - T, T * 2, T * 2);
       if (hpf < 0.999) this.ring(ctx, x, y, r + 1.8, hpf);
@@ -681,7 +700,7 @@
         live.add(p.id);
         const total = Math.hypot(p.tx - p.x0, p.ty - p.y0) || 1;
         const k = 1 - Math.hypot(p.tx - p.x, p.ty - p.y) / total;
-        const lift = p.kind === 'MISSILE' ? Math.sin(Math.PI * k) * Math.min(4, total * 0.12) : 0.35;
+        const lift = p.kind === 'MISSILE' ? Math.sin(Math.PI * k) * Math.min(4, total * 0.12) : p.kind === 'JET' ? 0.9 : 0.35;
         const wx = p.x * T, wy = (p.y - lift) * T;
         let tr = this.trails.get(p.id);
         if (!tr) this.trails.set(p.id, (tr = []));
@@ -689,20 +708,21 @@
         ctx.lineCap = 'round';
         for (let i = 1; i < tr.length; i++) {
           const a = i / tr.length;
-          ctx.strokeStyle = p.kind === 'MISSILE' ? `rgba(235,235,235,${a * 0.6})` : `rgba(40,40,40,${a * 0.3})`;
+          ctx.strokeStyle = p.kind === 'DRONE' ? `rgba(40,40,40,${a * 0.3})` : `rgba(240,240,240,${a * (p.kind === 'JET' ? 0.35 : 0.6)})`;
           ctx.lineWidth = p.kind === 'MISSILE' ? 1 + a * 2.5 : 1;
           ctx.beginPath(); ctx.moveTo(tr[i - 1][0], tr[i - 1][1]); ctx.lineTo(tr[i][0], tr[i][1]); ctx.stroke();
         }
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(p.x * T, p.y * T, 3.5, 1.8, 0, 0, 7); ctx.fill();
+        const M = IH.Models, pcol = G.countries[p.owner].color;
         const ang = Math.atan2(p.ty - p.y0, p.tx - p.x0);
+        const img = p.kind === 'MISSILE' ? M.missile() : p.kind === 'JET' ? M.jet(pcol) : M.drone(pcol);
+        const sc = p.kind === 'JET' ? 1.25 : p.kind === 'DRONE' ? 1.3 : 1.2, s = img.size * T * sc;
+        if (p.kind !== 'JET') { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(p.x * T + 2, p.y * T + 2, 4, 2, ang, 0, 7); ctx.fill(); }
         ctx.save(); ctx.translate(wx, wy); ctx.rotate(ang);
         if (p.kind === 'MISSILE') {
-          const g = ctx.createRadialGradient(-7, 0, 0, -7, 0, 5); g.addColorStop(0, 'rgba(255,240,180,1)'); g.addColorStop(1, 'rgba(255,120,30,0)');
-          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(-7, 0, 5, 0, 7); ctx.fill();
-          ctx.drawImage(IH.Models.missile(), -0.8 * T, -0.8 * T, 1.6 * T, 1.6 * T);
-        } else {
-          ctx.drawImage(IH.Models.drone(G.countries[p.owner].color), -0.8 * T, -0.8 * T, 1.6 * T, 1.6 * T);
+          const g = ctx.createRadialGradient(-0.42 * T, 0, 0, -0.42 * T, 0, 5); g.addColorStop(0, 'rgba(255,240,180,1)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(-0.42 * T, 0, 5, 0, 7); ctx.fill();
         }
+        ctx.drawImage(img, -s / 2, -s / 2, s, s);
         ctx.restore();
       }
       for (const id of this.trails.keys()) if (!live.has(id)) this.trails.delete(id);
@@ -755,17 +775,17 @@
     thumb(kind, type, color) {
       const S = 6, c = document.createElement('canvas'); c.width = c.height = T * S;
       const ctx = c.getContext('2d'); ctx.scale(S, S);
-      const M = IH.Models;
+      const M = IH.Models, pal = (this.G && this.G.player >= 0 ? this.G.player : 0) % 4;
+      const put = (img, sc, ang) => { const z = img.size * T * sc; ctx.save(); ctx.translate(T / 2, T / 2); ctx.rotate(ang || 0); ctx.drawImage(img, -z / 2, -z / 2, z, z); ctx.restore(); };
       if (kind === 'b') {
-        ctx.drawImage(M.building(type, color), -T * 0.62, -T * 0.62, T * 2.24, T * 2.24);
-        if (type === 'AA') { ctx.translate(T / 2, T / 2); ctx.rotate(-0.7); ctx.drawImage(M.aaTurret(color), -T * 1.23, -T * 1.23, T * 2.46, T * 2.46); }
+        put(M.building(type, color, pal), 1.0);
+        if (type === 'AA') { put(M.samLauncher(color, pal), 0.85, -0.7); }
       } else if (kind === 'u') {
-        ctx.translate(T / 2, T / 2); ctx.rotate(-0.55);
-        if (type === 'TANK') { ctx.drawImage(M.tankHull(color), -T * 1.1, -T * 1.1, T * 2.2, T * 2.2); ctx.drawImage(M.tankTurret(color), -T * 1.32, -T * 1.32, T * 2.64, T * 2.64); }
-        else ctx.drawImage(M.squad(color), -T * 1.15, -T * 1.15, T * 2.3, T * 2.3);
+        if (type === 'TANK') { put(M.tankHull(color, pal), 1.25, -0.6); put(M.tankTurret(color, pal), 1.25, -0.6); }
+        else if (type === 'ARTILLERY') { put(M.sphHull(color, pal), 1.15, -0.6); ctx.save(); ctx.translate(T / 2, T / 2); ctx.rotate(-0.6); ctx.translate(-0.32 * T / 2 * 1.15, 0); const tt = M.sphTurret(color, pal), z = tt.size * T * 1.15; ctx.drawImage(tt, -z / 2, -z / 2, z, z); ctx.restore(); }
+        else put(M.squad(color, pal), 1.6, -0.4);
       } else {
-        ctx.translate(T / 2, T / 2); ctx.rotate(-0.6);
-        ctx.drawImage(type === 'MISSILE' ? M.missile() : M.drone(color), -T * 1.05, -T * 1.05, T * 2.1, T * 2.1);
+        put(type === 'MISSILE' ? M.missile() : type === 'JET' ? M.jet(color) : M.drone(color), type === 'JET' ? 0.95 : 1.5, -0.7);
       }
       return c.toDataURL();
     }

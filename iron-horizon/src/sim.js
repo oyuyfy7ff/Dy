@@ -141,6 +141,15 @@
       this.addBuilding(c, type, tile, false);
       return { ok: true };
     }
+    cmd_sell(c, { res, amount }) {
+      const price = C.market[res], co = this.G.countries[c];
+      amount = Math.floor(amount);
+      if (!price || !(amount > 0)) return { ok: false, why: 'ขายไม่ได้' };
+      if (co.res[res] < amount) return { ok: false, why: C.resources[res].name + 'ไม่พอขาย' };
+      co.res[res] -= amount; co.res.money += amount * price;
+      if (c === this.player) this.notify(c, 'ขาย' + C.resources[res].name + ' ' + amount + ' ได้เงิน ' + amount * price, 'good');
+      return { ok: true };
+    }
     cmd_demolish(c, { tile }) {
       const G = this.G, id = G.bldAt[tile];
       const b = G.buildings[id];
@@ -205,7 +214,7 @@
       const G = this.G, d = WP[kind], co = G.countries[c];
       if (!d) return { ok: false, why: 'ไม่รู้จักอาวุธนี้' };
       if (!(tile >= 0 && tile < G.W * G.H)) return { ok: false, why: 'นอกแผนที่' };
-      if (co.stock[kind] <= 0) return { ok: false, why: 'ไม่มี' + d.name + 'ในคลัง' };
+      if (!(co.stock[kind] > 0)) return { ok: false, why: 'ไม่มี' + d.name + 'ในคลัง' };
       const o = G.owner[tile];
       if (!this.atWar(c, o)) return { ok: false, why: 'ยิงได้เฉพาะดินแดนของประเทศที่อยู่ในสงครามกับเรา' };
       const tx = this.cx(tile), ty = this.cy(tile);
@@ -216,7 +225,7 @@
       }
       if (!base) return { ok: false, why: 'เป้าหมายอยู่นอกระยะของ' + BL[d.from].name + ' (' + d.range + ' ช่อง)' };
       co.stock[kind]--;
-      const p = { id: G.nextId++, kind, owner: c, x0: this.cx(base.tile), y0: this.cy(base.tile), x: this.cx(base.tile), y: this.cy(base.tile), tx, ty, tested: [] };
+      const p = { id: G.nextId++, kind, owner: c, base: base.tile, x0: this.cx(base.tile), y0: this.cy(base.tile), x: this.cx(base.tile), y: this.cy(base.tile), tx, ty, tested: [] };
       G.projectiles.push(p);
       this.emit('fx', { type: 'launch', x: p.x, y: p.y, kind });
       if (o === this.player) this.notify(o, this.cname(c) + ' ยิง' + d.name + 'เข้าหาเรา!', 'war');
@@ -271,7 +280,11 @@
         }
       }
       for (const u of G.units) if (u.path && u.path.some((t) => !this.passable(u.owner, t))) u.path = null;
-      G.projectiles = G.projectiles.filter((p) => !((p.owner === a && G.owner[this.tileOf(p.tx, p.ty)] === b) || (p.owner === b && G.owner[this.tileOf(p.tx, p.ty)] === a)));
+      G.projectiles = G.projectiles.filter((p) => {
+        const hit = (p.owner === a && G.owner[this.tileOf(p.tx, p.ty)] === b) || (p.owner === b && G.owner[this.tileOf(p.tx, p.ty)] === a);
+        if (hit && WP[p.kind].reusable && !p.back) { this.turnBack(p); return true; }
+        return !hit;
+      });
       this.notify(-1, '🕊️ ' + this.cname(a) + ' และ ' + this.cname(b) + ' ลงนามสันติภาพ (สงบศึก 30 วัน)', a === this.player || b === this.player ? 'good' : 'info');
       this.emit('territory');
     }
@@ -414,10 +427,26 @@
         }
         if (p.dead) continue;
         const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy), s = d.speed * STEP;
-        if (dist <= s) { p.x = p.tx; p.y = p.ty; p.dead = true; this.explode(p); }
-        else { p.x += (dx / dist) * s; p.y += (dy / dist) * s; }
+        if (dist <= s) {
+          p.x = p.tx; p.y = p.ty;
+          if (d.reusable && p.back) this.landJet(p);
+          else if (d.reusable) { this.explode(p); this.turnBack(p); }
+          else { p.dead = true; this.explode(p); }
+        } else { p.x += (dx / dist) * s; p.y += (dy / dist) * s; }
       }
       G.projectiles = G.projectiles.filter((p) => !p.dead);
+    }
+
+    // เครื่องบิน: ทิ้งระเบิดแล้วบินกลับฐาน (ระหว่างทางกลับยังโดนยิงได้)
+    turnBack(p) { p.back = true; p.tested = []; p.x0 = p.x; p.y0 = p.y; p.tx = this.cx(p.base); p.ty = this.cy(p.base); }
+    landJet(p) {
+      p.dead = true;
+      const G = this.G, co = G.countries[p.owner];
+      const b = G.buildings[G.bldAt[p.base]];
+      if (co.alive && b && b.owner === p.owner && b.type === WP[p.kind].from) { co.stock[p.kind] = (co.stock[p.kind] || 0) + 1; return; }
+      // ฐานเดิมหายไป: ลงจอดฐานอื่นของตัวเองถ้ามี
+      if (co.alive && this.buildingsOf(p.owner, WP[p.kind].from, true).length) { co.stock[p.kind] = (co.stock[p.kind] || 0) + 1; return; }
+      if (p.owner === this.player) this.notify(p.owner, WP[p.kind].name + 'ไม่มีฐานให้ลงจอด สูญหาย', 'bad');
     }
 
     explode(p) {
@@ -564,7 +593,7 @@
           const q = this.landNear(b.tile, 0.4); this.spawnUnit(co.id, item.type, q[0], q[1]);
           if (co.id === this.player) this.notify(co.id, d.name + 'พร้อมรบแล้ว', 'good');
         } else {
-          co.stock[item.type]++;
+          co.stock[item.type] = (co.stock[item.type] || 0) + 1;
           if (co.id === this.player) this.notify(co.id, d.name + 'เข้าคลังแล้ว', 'good');
         }
       }
@@ -626,7 +655,7 @@
       }
       const str = new Float64Array(NC);
       for (const u of G.units) { const d = UN[u.type]; str[u.owner] += d.atk * (u.hp / d.hp); }
-      for (const co of G.countries) str[co.id] += co.stock.DRONE * 4 + co.stock.MISSILE * 10 + 1;
+      for (const co of G.countries) str[co.id] += co.stock.DRONE * 4 + co.stock.MISSILE * 10 + (co.stock.JET || 0) * 9 + 1;
       const cent = own.map((a, c) => (a.length ? [sx[c] / a.length + 0.5, sy[c] / a.length + 0.5] : null));
       this.cache = { own, nb, str, cent };
     }
