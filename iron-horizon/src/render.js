@@ -90,14 +90,23 @@
       }
       let emin = Infinity, emax = -Infinity;
       for (let t = 0; t < W * H; t++) if (G.terrain[t]) { emin = Math.min(emin, G.elev[t]); emax = Math.max(emax, G.elev[t]); }
+      // ค่าความสว่างต่อช่อง แล้วเกลี่ยแบบ bilinear ให้เนียน
+      const sh = new Float32Array(W * H);
+      for (let t = 0; t < W * H; t++) {
+        sh[t] = G.terrain[t] ? 0.88 + ((G.elev[t] - emin) / (emax - emin + 1e-6)) * 0.26 : 0.72 + Math.max(0, 6 - cd[t]) * 0.075;
+      }
+      const shAt = (fx, fy) => {
+        const x0 = Math.max(0, Math.min(W - 1, Math.floor(fx))), y0 = Math.max(0, Math.min(H - 1, Math.floor(fy)));
+        const x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1), ax = Math.max(0, Math.min(1, fx - x0)), ay = Math.max(0, Math.min(1, fy - y0));
+        const a = sh[y0 * W + x0], b = sh[y0 * W + x1], c2 = sh[y1 * W + x0], d2 = sh[y1 * W + x1];
+        return (a * (1 - ax) + b * ax) * (1 - ay) + (c2 * (1 - ax) + d2 * ax) * ay;
+      };
       for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
         const t = ty * W + tx, tr = G.terrain[t];
         const base = C.terrains[tr].color;
-        let f;
-        if (!tr) f = 0.78 + Math.max(0, 6 - cd[t]) * 0.07;
-        else f = 0.86 + ((G.elev[t] - emin) / (emax - emin + 1e-6)) * 0.3;
         for (let sy = 0; sy < OS; sy++) for (let sx = 0; sx < OS; sx++) {
-          const n = (rng.next() - 0.5) * (tr ? 0.1 : 0.04);
+          const f = shAt(tx + (sx + 0.5) / OS - 0.5, ty + (sy + 0.5) / OS - 0.5);
+          const n = (rng.next() - 0.5) * (tr ? 0.05 : 0.02);
           const p = ((ty * OS + sy) * W * OS + tx * OS + sx) * 4;
           d[p] = Math.min(255, base[0] * (f + n)); d[p + 1] = Math.min(255, base[1] * (f + n)); d[p + 2] = Math.min(255, base[2] * (f + n)); d[p + 3] = 255;
         }
@@ -155,8 +164,8 @@
           if (ty === H - 1 || G.owner[t + W] !== co.id) edge.rect(px, py + OS - 2, OS, 2);
         }
         if (!any) continue;
-        x.fillStyle = rgba(co.color, 0.28); x.fill(fill);
-        x.fillStyle = rgba(co.color, 0.95); x.fill(edge);
+        x.fillStyle = rgba(co.color, 0.2); x.fill(fill);
+        x.fillStyle = rgba(co.color, 0.9); x.fill(edge);
       }
       // แนวหน้า (พรมแดนที่อยู่ในสงคราม)
       const front = new Path2D();
@@ -421,6 +430,27 @@
           ctx.beginPath(); ctx.arc(f.x * T, f.y * T, T * 0.4 * (1 + k * 1.5), 0, 7); ctx.fill();
         }
       }
+    }
+
+    // รูปย่อสำหรับการ์ดใน UI วาดด้วยฟังก์ชันเดียวกับบนแผนที่
+    thumb(kind, type, color) {
+      const S = 3, c = document.createElement('canvas'); c.width = c.height = T * S;
+      const ctx = c.getContext('2d'); ctx.scale(S, S);
+      const G = this.G;
+      if (kind === 'b') {
+        const saved = this.G; this.G = { countries: [{ color }] };
+        this.drawBuilding(ctx, { type, owner: 0, progress: 1, hp: BL[type].hp }, T / 2, T / 2);
+        this.G = saved;
+      } else if (kind === 'u') {
+        ctx.translate(T / 2, T / 2); ctx.fillStyle = color; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
+        if (type === 'TANK') { ctx.rotate(-0.5); this.rrect(ctx, -T * 0.42, -T * 0.3, T * 0.84, T * 0.6, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = dark(color, 0.6); ctx.beginPath(); ctx.arc(0, 0, T * 0.17, 0, 7); ctx.fill(); ctx.fillRect(0, -1.2, T * 0.55, 2.4); }
+        else { ctx.beginPath(); ctx.arc(0, 0, T * 0.34, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#111'; ctx.fillRect(-T * 0.16, -0.8, T * 0.32, 1.6); }
+      } else {
+        ctx.translate(T / 2, T / 2); ctx.rotate(-0.6); ctx.strokeStyle = '#111'; ctx.lineWidth = 0.8;
+        if (type === 'MISSILE') { ctx.fillStyle = '#eee'; ctx.fillRect(-5, -1.6, 9, 3.2); ctx.fillStyle = '#c33'; ctx.fillRect(4, -1.6, 2.4, 3.2); ctx.fillStyle = '#fa3'; ctx.fillRect(-8, -1.1, 3, 2.2); }
+        else { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2.5, 0); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      }
+      return c.toDataURL();
     }
 
     // ---------- shapes ----------

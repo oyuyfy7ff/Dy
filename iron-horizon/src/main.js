@@ -35,9 +35,12 @@
       const G = IH.generateWorld(opts);
       const g = new IH.Game(G);
       g.setupStart();
+      this.demo = !!opts.demo;
+      document.body.classList.toggle('demo', this.demo);
       this.attach(g);
-      this.speed = 1;
-      this.ui.toast('ยินดีต้อนรับผู้นำแห่ง ' + G.countries[G.player].name + ' ⭐ คือเมืองหลวงของเรา', 'good');
+      this.speed = this.demo ? 3 : 1;
+      if (this.demo) { this.renderer.cam.z = Math.max(this.renderer.minZoom() * 1.6, 0.7); this.renderer.clampCam(); return; }
+      this.ui.toast('ยินดีต้อนรับผู้นำแห่ง ' + G.countries[G.player].name + ' ดาวสีเหลืองคือเมืองหลวงของเรา', 'good');
       if (!store.get(SEEN_HELP) && !opts.allAi) { store.set(SEEN_HELP, '1'); this.showHelp(); }
     },
 
@@ -46,43 +49,48 @@
       this.renderer.setGame(g);
       this.ui.attach(g);
       const cap = g.G.countries[g.G.player].capital;
-      this.renderer.centerOn(cap >= 0 ? cap : 0, Math.max(this.renderer.minZoom(), Math.min(1.6, Math.max(0.8, innerWidth / 800))));
+      this.renderer.centerOn(cap >= 0 ? cap : 0, Math.max(this.renderer.minZoom(), Math.min(1.2, Math.max(0.8, innerWidth / 1100))));
       this.acc = 0; this.lastAuto = g.G.day;
     },
 
+    form: { diff: 'normal', size: '120x80', n: '6' },
     showStart() {
+      if (!this.game || this.game.over) this.newGame({ seed: (Math.random() * 1e9) | 0, w: 120, h: 80, countries: 6, player: 0, allAi: true, demo: true });
       const seed = Math.random().toString(36).slice(2, 8);
       const auto = store.get(AUTO_KEY), man = store.get(SAVE_KEY);
-      const opt = (v, l, sel) => `<option value="${v}" ${sel ? 'selected' : ''}>${l}</option>`;
-      this.ui.openModal(`<h1>IRON HORIZON</h1><div class="hint">สงครามโดรนและแผนที่ยุทธศาสตร์ · เล่นออฟไลน์กับ AI</div>
-        ${auto || man ? `<div class="row" style="margin-top:14px">${auto ? `<button class="good" data-act="continue">▶ เล่นต่อ (วันที่ ${saveInfo(auto)})</button>` : ''}${man ? `<button data-act="load">📂 โหลดที่บันทึกไว้ (วันที่ ${saveInfo(man)})</button>` : ''}</div>` : ''}
-        <label>ระดับความยาก</label><select id="f-diff">${Object.entries(C.difficulty).map(([k, d]) => opt(k, d.name, k === 'normal')).join('')}</select>
-        <label>ขนาดแผนที่</label><select id="f-size">${opt('90x60', 'เล็ก (เกมสั้น)')}${opt('120x80', 'กลาง', 1)}${opt('160x100', 'ใหญ่')}</select>
-        <label>จำนวนประเทศ</label><select id="f-n">${[3, 4, 5, 6, 7, 8].map((n) => opt(n, n + ' ประเทศ', n === 6)).join('')}</select>
-        <label>รหัสแผนที่ (ใส่รหัสเดิมจะได้แผนที่เดิม)</label><input id="f-seed" value="${seed}">
-        <div class="row" style="margin-top:16px"><button class="good" data-act="start">🆕 เริ่มเกมใหม่</button><button data-act="help">❓ วิธีเล่น</button>${this.game && !this.game.over ? '<button data-act="close">กลับเข้าเกม</button>' : ''}</div>`);
+      const f = this.form;
+      const seg = (field, items) => `<div class="seg">${items.map(([v, l]) => `<button data-act="seg:${field}:${v}" class="${f[field] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      const I = IH.icon;
+      this.ui.openModal(`<div class="logo"><div class="mark">${I('drone')}</div><h1>IRON HORIZON</h1><div class="tag2">สงครามโดรนบนแผนที่ยุทธศาสตร์</div></div>
+        ${auto ? `<button class="primary big" data-act="continue">${I('play1')} เล่นต่อ · วันที่ ${saveInfo(auto)}</button>` : ''}
+        <div class="field"><div class="lb">ระดับความยาก</div>${seg('diff', Object.entries(C.difficulty).map(([k, d]) => [k, d.name]))}</div>
+        <div class="field"><div class="lb">ขนาดแผนที่</div>${seg('size', [['90x60', 'เล็ก'], ['120x80', 'กลาง'], ['160x100', 'ใหญ่']])}</div>
+        <div class="field"><div class="lb">จำนวนประเทศ</div>${seg('n', ['3', '4', '5', '6', '7', '8'].map((n) => [n, n]))}</div>
+        <details><summary>ตั้งค่าเพิ่มเติม</summary><div class="field"><div class="lb">รหัสแผนที่ (ใส่รหัสเดิมจะได้แผนที่เดิม)</div><input id="f-seed" value="${seed}"></div></details>
+        <button class="${auto ? 'good' : 'primary'} big" data-act="start">${I('plus')} เริ่มเกมใหม่</button>
+        <div class="row" style="margin-top:8px">${man ? `<button class="ghost" data-act="load">${I('load')} โหลด (วันที่ ${saveInfo(man)})</button>` : ''}<button class="ghost" data-act="help">${I('help')} วิธีเล่น</button>${this.game && !this.demo && !this.game.over ? `<button class="ghost" data-act="close">${I('close')} กลับเข้าเกม</button>` : ''}</div>`);
     },
 
     showHelp() {
-      this.ui.openModal(`<h2>วิธีเล่น</h2><div class="help">
-        <p><b>เป้าหมาย:</b> ยึดเมืองหลวง (⭐) ของทุกประเทศ ยึดเมืองหลวงได้ประเทศนั้นยอมแพ้ทั้งประเทศ ถ้าเมืองหลวงเราถูกยึดคือแพ้</p>
-        <p><b>1. เศรษฐกิจ</b> 🏗️ สร้างฟาร์ม (อาหาร) เหมืองบนจุดเพชรสีเทา (โลหะ) บ่อน้ำมันบนหยดสีดำ และโรงงาน (เงิน) ดูรายรับต่อวันได้ที่แถบบน</p>
-        <p><b>2. กองทัพ</b> 🪖 ฝึกทหารราบที่ค่ายทหาร รถถังที่โรงงานอาวุธ ทหารต้องกินอาหารและใช้เงินทุกวัน ถ้าขาด ทหารจะอ่อนแรง</p>
-        <p><b>3. สั่งการ</b> แตะหน่วยของเราเพื่อเลือก (หรือกด "เลือกทั้งหมด") แล้วแตะจุดหมายบนแผนที่ คอมพิวเตอร์ใช้คลิกขวาสั่งเดิน</p>
-        <p><b>4. สงคราม</b> 🤝 ประกาศสงครามในแท็บการทูต แล้วเดินทัพเข้าไปยึดดินแดน พื้นที่ที่ถูกล้อมจนตัดขาดจากเมืองหลวงจะแตกเอง</p>
-        <p><b>5. โจมตีทางอากาศ</b> 🚀 สร้างฐานโดรน/ฐานขีปนาวุธ ผลิตอาวุธ แล้วแตะเป้าหมายในดินแดนศัตรู สร้างระบบต่อต้านอากาศยานไว้ป้องกันการโจมตีจากศัตรู</p>
-        <p><b>ควบคุมแผนที่:</b> ลากเพื่อเลื่อน, ถ่างสองนิ้วหรือหมุนล้อเมาส์เพื่อซูม, ▶▶ เร่งเวลา, ⏸ หยุดเวลา (ยังสั่งงานได้ตอนหยุด)</p>
-        <p class="hint">เกมบันทึกอัตโนมัติทุก 20 วันและตอนพับแอป ไม่ต้องใช้อินเทอร์เน็ต</p></div>
-        <div class="row"><button class="good" data-act="close">เข้าใจแล้ว เริ่มเล่น</button></div>`);
+      const I = IH.icon;
+      const item = (ic, t, d) => `<div class="help-item"><span class="n">${I(ic)}</span><div><b>${t}</b><span>${d}</span></div></div>`;
+      this.ui.openModal(`<h2>วิธีเล่น</h2><div class="help-list">
+        ${item('star', 'เป้าหมาย', 'ยึดเมืองหลวง (ดาว) ของทุกประเทศ ยึดได้ประเทศนั้นยอมแพ้ทั้งประเทศ ถ้าเมืองหลวงเราถูกยึดคือแพ้')}
+        ${item('build', 'สร้างเศรษฐกิจ', 'ฟาร์มให้อาหาร เหมืองบนจุดเพชรสีเทาให้โลหะ บ่อน้ำมันบนหยดสีดำ โรงงานให้เงิน ดูรายรับต่อวันที่แถบบน')}
+        ${item('army', 'สร้างกองทัพ', 'ทหารราบฝึกที่ค่ายทหาร รถถังที่โรงงานอาวุธ ทหารกินอาหารและใช้เงินทุกวัน ถ้าขาดจะอ่อนแรง')}
+        ${item('select', 'สั่งการ', 'แตะหน่วยของเรา (หรือ "เลือกทั้งหมด") แล้วแตะจุดหมาย คอมพิวเตอร์คลิกขวาสั่งเดิน')}
+        ${item('swords', 'ทำสงคราม', 'ประกาศสงครามในแท็บการทูต เดินทัพเข้าไปยึดดินแดน พื้นที่ที่ถูกล้อมตัดขาดจากเมืองหลวงจะแตกเอง')}
+        ${item('strike', 'โจมตีทางอากาศ', 'ฐานโดรน/ฐานขีปนาวุธยิงใส่ศัตรูได้ ระบบต่อต้านอากาศยานช่วยสกัดการโจมตี')}
+        ${item('diplo', 'ควบคุมแผนที่', 'ลากเพื่อเลื่อน ถ่างนิ้วหรือล้อเมาส์เพื่อซูม ปุ่มด้านขวาบนใช้หยุด/เร่งเวลา (สั่งงานได้ตอนหยุด)')}
+        </div><button class="primary big" data-act="close">เข้าใจแล้ว</button>`);
     },
 
     startFromForm() {
-      const s = document.getElementById('f-seed').value.trim() || 'world';
-      const [w, h] = document.getElementById('f-size').value.split('x').map(Number);
-      const n = +document.getElementById('f-n').value;
-      const difficulty = document.getElementById('f-diff').value;
+      const el = document.getElementById('f-seed');
+      const s = (el && el.value.trim()) || Math.random().toString(36).slice(2, 8);
+      const [w, h] = this.form.size.split('x').map(Number);
       this.ui.closeModal();
-      this.newGame({ seed: IH.hashString(s), w, h, countries: n, player: 0, difficulty });
+      this.newGame({ seed: IH.hashString(s), w, h, countries: +this.form.n, player: 0, difficulty: this.form.diff });
     },
 
     hasSave() { return !!store.get(SAVE_KEY); },
@@ -93,7 +101,7 @@
     },
     autosave() {
       const g = this.game;
-      if (!g || g.over || g.G.countries[g.G.player].ai) return;
+      if (!g || g.over || this.demo || g.G.countries[g.G.player].ai) return;
       store.set(AUTO_KEY, IH.serialize(g.G));
       this.lastAuto = g.G.day;
     },
@@ -102,6 +110,7 @@
         const s = store.get(key);
         if (!s) return this.ui.toast('ยังไม่มีเกมที่บันทึกไว้', 'bad');
         this.ui.closeModal();
+        this.demo = false; document.body.classList.remove('demo');
         this.attach(new IH.Game(IH.deserialize(s)));
         this.speed = 1;
         this.ui.toast('โหลดเกมแล้ว (วันที่ ' + this.game.G.day + ')', 'good');
@@ -114,7 +123,8 @@
       const dt = Math.min(0.25, (now - this.last) / 1000);
       this.last = now;
       const g = this.game;
-      if (g && this.speed > 0 && !g.over && !this.ui.blocking) {
+      if (this.demo && g) { this.renderer.pan(Math.cos(now / 9000) * dt * 16, Math.sin(now / 7000) * dt * 9); if (g.over) this.showStart(); }
+      if (g && this.speed > 0 && !g.over && (this.demo || !this.ui.blocking)) {
         this.acc += dt * this.speed;
         let n = 0;
         while (this.acc >= IH.STEP && n < 40) { g.step(); this.acc -= IH.STEP; n++; }

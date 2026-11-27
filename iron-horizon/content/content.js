@@ -14,11 +14,11 @@
 
     // ลำดับต้องตรงกับรหัสในแผนที่ (0 = น้ำ)
     terrains: [
-      { id: 'water', name: 'ทะเล', color: [38, 86, 130], move: 99, def: 1 },
-      { id: 'plains', name: 'ทุ่งราบ', color: [122, 168, 86], move: 1, def: 1 },
-      { id: 'forest', name: 'ป่า', color: [70, 122, 60], move: 1.5, def: 1.3 },
+      { id: 'water', name: 'ทะเล', color: [34, 84, 128], move: 99, def: 1 },
+      { id: 'plains', name: 'ทุ่งราบ', color: [128, 170, 92], move: 1, def: 1 },
+      { id: 'forest', name: 'ป่า', color: [78, 124, 68], move: 1.5, def: 1.3 },
       { id: 'hills', name: 'ภูเขา', color: [146, 130, 96], move: 2.2, def: 1.6 },
-      { id: 'desert', name: 'ทะเลทราย', color: [212, 188, 132], move: 1.2, def: 0.9 },
+      { id: 'desert', name: 'ทะเลทราย', color: [214, 192, 140], move: 1.2, def: 0.9 },
     ],
 
     city: { money: 6, capitalMoney: 14, food: 2 },
