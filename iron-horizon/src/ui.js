@@ -70,7 +70,7 @@
       switch (k) {
         case 'start': return this.app.startFromForm();
         case 'load': return this.app.load();
-        case 'close': return this.closeModal();
+        case 'close': this.closeModal(); if (this.app.demo) this.app.showStart(); return;
         case 'continue': return this.app.continueGame();
         case 'help': return this.app.showHelp();
         case 'seg': this.app.form[v] = w; this.modal.querySelectorAll(`[data-act^="seg:${v}:"]`).forEach((b) => b.classList.toggle('on', b.dataset.act === a)); return;

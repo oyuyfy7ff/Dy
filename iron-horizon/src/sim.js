@@ -65,6 +65,14 @@
       G.buildings[b.id] = b; G.bldAt[t] = b.id;
       return b;
     }
+    // จุดสุ่มรอบช่อง t ที่อยู่บนบกเสมอ (กันหน่วยเกิดในน้ำข้างเมืองริมทะเล)
+    landNear(t, spread) {
+      for (let k = 0; k < 8; k++) {
+        const x = this.cx(t) + this.rng.range(-spread, spread), y = this.cy(t) + this.rng.range(-spread, spread);
+        if (this.G.terrain[this.tileOf(x, y)]) return [x, y];
+      }
+      return [this.cx(t), this.cy(t)];
+    }
     spawnUnit(c, type, x, y) {
       const u = { id: this.G.nextId++, type, owner: c, x, y, hp: UN[type].hp, path: null, dir: 0, capT: 0, capTile: -1, eng: false };
       this.G.units.push(u);
@@ -91,7 +99,7 @@
         if (f.length) this.addBuilding(co.id, 'FARM', f[0], true);
         const b = this.spotsNear(co.id, co.capital, 'BARRACKS');
         if (b.length) this.addBuilding(co.id, 'BARRACKS', b[0], true);
-        for (let i = 0; i < 4; i++) this.spawnUnit(co.id, 'INFANTRY', this.cx(co.capital) + this.rng.range(-0.8, 0.8), this.cy(co.capital) + this.rng.range(-0.8, 0.8));
+        for (let i = 0; i < 4; i++) { const q = this.landNear(co.capital, 0.8); this.spawnUnit(co.id, 'INFANTRY', q[0], q[1]); }
       }
       this.refreshCaches();
       G.rngState = this.rng.getState();
@@ -259,7 +267,7 @@
         const o = G.owner[this.tileOf(u.x, u.y)];
         if ((u.owner === a && o === b) || (u.owner === b && o === a)) {
           const cap = G.countries[u.owner].capital;
-          u.x = this.cx(cap) + this.rng.range(-0.8, 0.8); u.y = this.cy(cap) + this.rng.range(-0.8, 0.8); u.path = null;
+          const q = this.landNear(cap, 0.8); u.x = q[0]; u.y = q[1]; u.path = null;
         }
       }
       for (const u of G.units) if (u.path && u.path.some((t) => !this.passable(u.owner, t))) u.path = null;
@@ -553,7 +561,7 @@
         if (UN[item.type]) {
           const bs = this.buildingsOf(co.id, d.from, true);
           const b = bs[this.rng.int(bs.length)];
-          this.spawnUnit(co.id, item.type, this.cx(b.tile) + this.rng.range(-0.4, 0.4), this.cy(b.tile) + this.rng.range(-0.4, 0.4));
+          const q = this.landNear(b.tile, 0.4); this.spawnUnit(co.id, item.type, q[0], q[1]);
           if (co.id === this.player) this.notify(co.id, d.name + 'พร้อมรบแล้ว', 'good');
         } else {
           co.stock[item.type]++;

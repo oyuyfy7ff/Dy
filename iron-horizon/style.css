@@ -93,7 +93,7 @@ a[data-act] { color: var(--text); cursor: pointer; }
 .ph { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
 .ph .t { font-weight: 600; font-size: 17px; }
 .ph .s { color: var(--muted); font-size: 13px; flex: 1; }
-.ph .x { padding: 6px; border-radius: 9px; background: transparent; border-color: transparent; color: var(--muted); }
+.ph .x { margin-left: auto; padding: 6px; border-radius: 9px; background: transparent; border-color: transparent; color: var(--muted); }
 .pb { overflow: auto; padding: 12px 14px 14px; }
 #tabs { pointer-events: auto; display: flex; gap: 4px; padding: 5px; background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
   box-shadow: var(--shadow); width: min(560px, 100%); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -110,8 +110,8 @@ a[data-act] { color: var(--text); cursor: pointer; }
   padding: 10px; text-align: left; display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-weight: 400; }
 button.card { justify-content: flex-start; }
 .card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 18px rgba(255, 181, 71, 0.25); }
-.card .th { width: 44px; height: 44px; border-radius: 10px; background: rgba(0, 0, 0, 0.3); display: grid; place-items: center; flex: none; }
-.card .th img { width: 36px; height: 36px; image-rendering: auto; }
+.card .th { width: 52px; height: 52px; border-radius: 12px; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.12), rgba(0,0,0,0.35)); display: grid; place-items: center; flex: none; }
+.card .th img { width: 48px; height: 48px; image-rendering: auto; }
 .card .bd { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .card .nm { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 6px; }
 .card .ds { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
@@ -237,8 +237,8 @@ body.demo #top, body.demo #bottom, body.demo #toasts, body.demo #modebar { displ
   .grid.wide { grid-template-columns: 1fr; }
   .ph .s { display: none; }
   .card { padding: 8px; gap: 8px; }
-  .card .th { width: 36px; height: 36px; }
-  .card .th img { width: 30px; height: 30px; }
+  .card .th { width: 42px; height: 42px; }
+  .card .th img { width: 40px; height: 40px; }
   .card .nm { font-size: 14px; }
   .card .ds { display: none; }
   .stats { grid-template-columns: repeat(4, 1fr); gap: 5px; }

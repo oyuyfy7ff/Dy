@@ -10,6 +10,7 @@
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { /* ไม่มีที่เก็บข้อมูลก็ข้ามไป */ } },
   };
   const saveInfo = (s) => { try { const m = /"day":(\d+)/.exec(s.slice(-4000)) || /"day":(\d+)/.exec(s); return m ? +m[1] : '?'; } catch (e) { return '?'; } };
 
@@ -46,6 +47,8 @@
 
     attach(g) {
       this.game = g;
+      // จบเกมแล้วไม่ต้องให้ "เล่นต่อ" จากเซฟอัตโนมัติเก่า
+      g.on('gameover', () => { if (!this.demo) store.del(AUTO_KEY); });
       this.renderer.setGame(g);
       this.ui.attach(g);
       const cap = g.G.countries[g.G.player].capital;
