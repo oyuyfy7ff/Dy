@@ -473,6 +473,101 @@
     drawParts(c, [exZ([[x + w * 0.72, ym - 0.75], [x + w * 0.72 + 0.6, ym - 0.75], [x + w * 0.72 + 0.6, ym - 0.2], [x + w * 0.72, ym - 0.2]], zt - 0.6, zt + 0.7, '#8a6e58')]);
   }
 
+  // ---------------- บ้านที่พังตรงจุดที่โดน: ผนัง/หลังคาเป็นช่องเล็กๆ (0.25 ม.) ----------------
+  // hits: [{ face: 'y' | 'x' | 'roof', t: ระยะตามแนวผนัง (ม.), z: ความสูง (ม.) หรือ v (0-1 ตามแนวลาดหลังคา), r: รัศมี (ม.) }]
+  function houseD(c, x, y, w, d, kind, seed, hits) {
+    const K = HOUSES[kind], r = rng(seed), Hw = 3.1, Hr = 1.9, ov = 0.4, CS = 0.25, NZ = Math.round(Hw / CS);
+    const faces = { y: { len: w, at: (t, z) => pr(x + t, y + d, z), n: [0, 1, 0] }, x: { len: d, at: (t, z) => pr(x + w, y + t, z), n: [1, 0, 0] } };
+    for (const f of Object.values(faces)) { f.nc = Math.round(f.len / CS); f.cell = Array.from({ length: f.nc }, () => new Array(NZ).fill(1)); f.lost = new Array(f.nc).fill(0); }
+    // หน้าต่าง/ประตู (หน่วยช่อง)
+    for (const [k, f] of Object.entries(faces)) { f.open = []; for (let t = 1.2; t < f.len - 0.6; t += 2.2) { const door = k === 'y' && Math.abs(t - 3.4) < 0.1 && f.len > 5; f.open.push({ t, door, hw: door ? 0.5 : 0.45, z0: door ? 0 : 1.0, z1: door ? 2.1 : 2.15 }); } }
+    const RU = Math.round((w + 2 * ov) / 0.4), RV = 6, roof = Array.from({ length: RU }, () => new Array(RV).fill(1));
+    hits = hits || [];
+    for (const h of hits) {
+      if (h.face === 'roof') { for (let i = 0; i < RU; i++) for (let j = 0; j < RV; j++) { const du = (i + 0.5) * 0.4 - ov - h.t, dv = ((j + 0.5) / RV - h.v) * (d / 2 + ov) * 1.2; if (Math.hypot(du, dv) < h.r * (0.75 + 0.5 * hash2(i, j, seed))) roof[i][j] = 0; } continue; }
+      const f = faces[h.face];
+      for (let i = 0; i < f.nc; i++) for (let j = 0; j < NZ; j++) { const dt = (i + 0.5) * CS - h.t, dz = (j + 0.5) * CS - h.z; if (Math.hypot(dt, dz) < h.r * (0.7 + 0.55 * hash2(i, j, seed + 3))) { if (f.cell[i][j]) f.lost[i]++; f.cell[i][j] = 0; } }
+    }
+    // ผนังส่วนที่ไม่มีอะไรรองรับถล่มลงมา (ไล่จากล่างขึ้นบน): อิฐที่ห่างจากเสา/ผนังที่มีฐานรองรับเกิน 0.5 ม. ต่อชั้นจะร่วง (เกิดเป็นรูปโค้งพังแบบอิฐจริง)
+    for (const f of Object.values(faces)) for (let j = 1; j < NZ; j++) {
+      const supCol = []; for (let q = 0; q < f.nc; q++) if (f.cell[q][j - 1]) supCol.push(q);
+      for (let q = 0; q < f.nc; q++) {
+        if (!f.cell[q][j]) continue;
+        let best = 99; for (const sc of supCol) { const lo = Math.min(sc, q), hi = Math.max(sc, q); let cont = true; for (let m = lo; m <= hi; m++) if (!f.cell[m][j]) { cont = false; break; } if (cont) best = Math.min(best, hi - lo); }
+        if (best > 2) { f.cell[q][j] = 0; f.lost[q]++; }
+      }
+    }
+    // หลังคาด้านหน้าร่วงตามผนังที่ถล่ม (ชายคาไม่มีอะไรรับ)
+    const fy = faces.y;
+    for (let i = 0; i < RU; i++) { const t = (i + 0.5) * 0.4 - ov, ci = Math.max(0, Math.min(fy.nc - 1, Math.floor(t / CS))); if (!fy.cell[ci][NZ - 1] || !fy.cell[Math.min(fy.nc - 1, ci + 1)][NZ - 1]) for (let j = 0; j < 3; j++) roof[i][j] = 0; }
+    // เงาบ้าน
+    const sp = [pr(x + w, y, 0), pr(x + w + SHX * 5, y + SHY * 5, 0), pr(x + w + SHX * 5, y + d + SHY * 5, 0), pr(x + SHX * 5, y + d + SHY * 5, 0), pr(x, y + d, 0)];
+    c.save(); c.filter = 'blur(2.5px)'; poly(c, [pr(x, y, 0)].concat(sp), 'rgba(0,0,0,0.35)'); c.restore();
+    // ภายในบ้าน (เห็นผ่านรู): พื้น ผนังด้านในฝั่งไกล คาน
+    poly(c, [pr(x, y, 0.02), pr(x + w, y, 0.02), pr(x + w, y + d, 0.02), pr(x, y + d, 0.02)], '#3b3128');
+    for (let k = 0; k < w; k += 0.5) { const a = pr(x + k, y, 0.02), b = pr(x + k, y + d, 0.02); c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+    poly(c, [pr(x, y, 0), pr(x + w, y, 0), pr(x + w, y, Hw), pr(x, y, Hw)], '#6b6155');
+    poly(c, [pr(x, y, 0), pr(x, y + d, 0), pr(x, y + d, Hw), pr(x, y, Hw)], '#564e45');
+    drawParts(c, [exZ([[x + 1, y + 0.6], [x + 2.4, y + 0.6], [x + 2.4, y + 1.4], [x + 1, y + 1.4]], 0, 0.8, '#6a4a32'), exZ([[x + w - 1.6, y + 0.3], [x + w - 0.4, y + 0.3], [x + w - 0.4, y + 0.8], [x + w - 1.6, y + 0.8]], 0, 1.9, '#5b4030')]);
+    const gi = c.createLinearGradient(...pr(x, y, Hw), ...pr(x + w, y + d, 0)); gi.addColorStop(0, 'rgba(0,0,0,0.15)'); gi.addColorStop(1, 'rgba(0,0,0,0.45)');
+    poly(c, [pr(x, y, Hw), pr(x + w, y, Hw), pr(x + w, y + d, Hw), pr(x + w, y + d, 0), pr(x, y + d, 0), pr(x, y, 0)], gi);
+    // ผนังด้านหน้าสองด้าน ทีละช่อง
+    for (const [k, f] of Object.entries(faces)) {
+      const lit = Math.max(0, dot(f.n, L)), base = hex(K.wall).map((v) => v * (0.62 + 0.5 * lit));
+      const inOpen = (t, z) => f.open.find((o) => Math.abs(t - o.t) < o.hw && z > o.z0 && z < o.z1);
+      for (let i = 0; i < f.nc; i++) for (let j = 0; j < NZ; j++) {
+        if (!f.cell[i][j]) continue;
+        const t0 = i * CS, z0 = j * CS, tc = t0 + CS / 2, zc = z0 + CS / 2, q = [f.at(t0 - 0.01, z0 - 0.01), f.at(t0 + CS + 0.01, z0 - 0.01), f.at(t0 + CS + 0.01, z0 + CS + 0.01), f.at(t0 - 0.01, z0 + CS + 0.01)];
+        const o = inOpen(tc, zc); let col;
+        if (o && o.door) col = sh('#5a3e2a', 0.8 + lit * 0.3);
+        else if (o) { const g = (zc - o.z0) / (o.z1 - o.z0); col = `rgb(${mixc([20, 27, 34], [93, 115, 135], g * 0.8).map(Math.round)})`; if (Math.abs(tc - o.t) < CS * 0.6) col = sh(K.trim, 0.9); }
+        else { const n = (hash2(i, j, seed) - 0.5) * 10 - (zc < 0.5 ? (0.5 - zc) * 50 : 0) - (zc > Hw - 0.4 ? (zc - Hw + 0.4) * 60 : 0); col = `rgb(${base.map((v) => Math.round(v + n))})`; }
+        poly(c, q, col);
+        // ขอบรูเห็นเนื้ออิฐ/ความหนาผนัง
+        const nb = (di, dj) => { const ii = i + di, jj = j + dj; return ii < 0 || jj < 0 || ii >= f.nc || jj >= NZ ? 1 : f.cell[ii][jj]; };
+        c.fillStyle = '#9a5a40';
+        const edge = (a, b) => { c.strokeStyle = '#a0624a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); };
+        if (!nb(1, 0)) edge(q[1], q[2]); if (!nb(-1, 0)) edge(q[0], q[3]); if (!nb(0, 1)) edge(q[2], q[3]); if (!nb(0, -1)) edge(q[0], q[1]);
+      }
+      // กรอบหน้าต่าง/บานเกล็ด (เฉพาะส่วนที่ผนังรอบๆ ยังอยู่)
+      for (const o of f.open) {
+        const ci = Math.floor(o.t / CS); if (!f.cell[Math.max(0, ci - 3)][Math.floor(o.z0 / CS) + 1] && !f.cell[Math.min(f.nc - 1, ci + 3)][Math.floor(o.z0 / CS) + 1]) continue;
+        if (o.door) continue;
+        for (const sgn of [-1, 1]) { const tt = o.t + sgn * (o.hw + 0.3), cc = Math.floor(tt / CS); if (cc < 0 || cc >= f.nc || !f.cell[cc][6]) continue; poly(c, [f.at(o.t + sgn * (o.hw + 0.08), o.z0), f.at(o.t + sgn * (o.hw + 0.48), o.z0), f.at(o.t + sgn * (o.hw + 0.48), o.z1), f.at(o.t + sgn * (o.hw + 0.08), o.z1)], sh('#566a48', 0.75 + lit * 0.35), 'rgba(0,0,0,0.3)'); }
+      }
+      // เศษซากกองที่ฐานใต้รู
+      for (let i = 0; i < f.nc; i++) { const n = Math.min(10, f.lost[i]); for (let m = 0; m < n; m++) { const t = (i + r()) * CS, out = 0.15 + r() * 0.9, hz = r() * 0.25 * (1 - out / 1.1); const P0 = k === 'y' ? pr(x + t, y + d + out, hz) : pr(x + w + out, y + t, hz); const s2 = 1.2 + r() * 2.4; poly(c, [[P0[0] - s2, P0[1]], [P0[0] - s2 * 0.3, P0[1] - s2 * 0.9], [P0[0] + s2 * 0.7, P0[1] - s2 * 0.5], [P0[0] + s2, P0[1] + s2 * 0.3]], r() < 0.6 ? `rgb(${hex(K.wall).map((v) => Math.round(v * 0.85))})` : '#9a5a40', 'rgba(30,25,20,0.45)', 0.5); } }
+    }
+    // หน้าจั่ว
+    const zr = Hw, zt = Hw + Hr, ym = y + d / 2, litX = Math.max(0, dot([1, 0, 0], L));
+    poly(c, [pr(x + w, y, zr), pr(x + w, y + d, zr), pr(x + w, ym, zt)], sh(K.wall, 0.55 + 0.5 * litX));
+    // หลังคา ทีละแผ่น (u ตามแนวสัน, v จากชายคาขึ้นสัน)
+    const plane = (sideSign) => {
+      const n = nrm([0, sideSign * Hr, d / 2 + ov]), k2 = 0.5 + 0.7 * Math.max(0, dot(n, L)), eY = sideSign > 0 ? y + d + ov : y - ov;
+      const P = (u, v) => pr(x - ov + u, eY + (ym - eY) * v, zr + (zt - zr) * v);
+      // ใต้หลังคามืด + จันทัน (เห็นเมื่อกระเบื้องหาย)
+      if (sideSign > 0) poly(c, [P(0, 0), P(w + 2 * ov, 0), P(w + 2 * ov, 1), P(0, 1)], '#231c16');
+      for (let u = 0.2; u < w + 2 * ov; u += 0.6) { const a = P(u, 0), b = P(u, 1); c.strokeStyle = '#6b5038'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      for (let i = 0; i < RU; i++) for (let j = 0; j < RV; j++) {
+        if (sideSign > 0 && !roof[i][j]) continue;
+        const u0 = i * 0.4, v0 = j / RV, q = [P(u0 - 0.01, v0), P(u0 + 0.41, v0), P(u0 + 0.41, v0 + 1 / RV + 0.005), P(u0 - 0.01, v0 + 1 / RV + 0.005)];
+        poly(c, q, sh(K.roof, k2 * (0.92 + 0.12 * hash2(i, j, seed + 9))));
+        for (let m = 1; m < 3; m++) { const a = P(u0, v0 + m / RV / 3), b = P(u0 + 0.4, v0 + m / RV / 3); c.strokeStyle = sh(K.roof, k2 * 0.65); c.lineWidth = 0.7; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+        const a = P(u0 + 0.4, v0), b = P(u0 + 0.4, v0 + 1 / RV); c.strokeStyle = sh(K.roof, k2 * 0.75); c.lineWidth = 0.4; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+        if (sideSign > 0) { const lost = (di, dj) => { const ii = i + di, jj = j + dj; return ii >= 0 && jj >= 0 && ii < RU && jj < RV && !roof[ii][jj]; }; if (lost(0, -1) || lost(1, 0) || lost(-1, 0) || lost(0, 1)) { c.strokeStyle = sh(K.roof, 0.45); c.lineWidth = 1; poly(c, q, null, sh(K.roof, 0.45), 1); } }
+      }
+    };
+    plane(-1); plane(1);
+    const rp0 = pr(x - ov, ym, zt), rp1 = pr(x + w + ov, ym, zt); c.strokeStyle = sh(K.roof, 0.55); c.lineWidth = 1.6; c.beginPath(); c.moveTo(rp0[0], rp0[1]); c.lineTo(rp1[0], rp1[1]); c.stroke();
+    // กระเบื้องหล่นบนพื้น
+    for (let i = 0; i < RU; i++) for (let j = 0; j < RV; j++) if (!roof[i][j] && r() < 0.6) { const P0 = pr(x - ov + i * 0.4 + r() * 0.4, y + d + 0.3 + r() * 1.2, 0.05); c.fillStyle = sh(K.roof, 0.6 + r() * 0.4); c.fillRect(P0[0] - 2, P0[1] - 1, 3 + r() * 2, 1.8); }
+    // จุดที่โดนยิง
+    for (const h of hits) {
+      const p = h.face === 'roof' ? pr(x - ov + h.t + ov, y + d + ov + (ym - y - d - ov) * h.v, zr + (zt - zr) * h.v) : faces[h.face].at(h.t, h.z);
+      c.strokeStyle = 'rgba(255,90,60,0.95)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(p[0] - 4, p[1] - 4); c.lineTo(p[0] + 4, p[1] + 4); c.moveTo(p[0] + 4, p[1] - 4); c.lineTo(p[0] - 4, p[1] + 4); c.stroke();
+    }
+  }
+
   function rubble(c, x, y, w, d, seed) {
     const r = rng(seed);
     const sp = pr(x + w / 2 + SHX, y + d / 2 + SHY, 0); blob(c, sp[0], sp[1], w * 9, d * 5, 0.3, 3);
@@ -630,6 +725,14 @@
   add('บ้านหลังคาเทา', '6×5 ม.', 200, 150, 3, 2.5, (c) => house(c, 0, 0, 6, 5, 1, 4, 0));
   add('บ้านโดนยิง', 'ผนังเป็นรู หลังคาทะลุเห็นจันทัน', 200, 150, 3, 2.5, (c) => house(c, 0, 0, 6, 5, 2, 5, 2));
   add('ซากบ้านถล่ม', 'เดินข้ามได้ช้า กำบังพอใช้', 200, 150, 2, 1.8, (c) => rubble(c, 0, 0, 4.5, 3.8, 9));
+  sec('บ้านพังตรงจุดที่โดน (กากบาทแดง = จุดที่กระสุนรถถัง/จรวดโดน)');
+  const HD = (hits, note, name) => add(name, note, 230, 190, 3.2, 2.4, (c) => houseD(c, 0, 0, 7, 5, 0, 3, hits), 0.95);
+  HD([], 'ผนัง/หลังคาแบ่งเป็นช่อง 25 ซม.', 'บ้านปกติ');
+  HD([{ face: 'y', t: 3.4, z: 1.1, r: 0.85 }], 'ประตูกับผนังรอบๆ เป็นรู มองเห็นข้างใน', 'รถถังยิงโดนประตู');
+  HD([{ face: 'x', t: 1.4, z: 1.7, r: 0.75 }], 'แตกเฉพาะตรงหน้าต่างด้านข้าง', 'จรวดโดนหน้าต่างด้านข้าง');
+  HD([{ face: 'roof', t: 2.3, v: 0.45, r: 1.0 }], 'กระเบื้องหาย เห็นจันทัน', 'ปืนใหญ่โดนหลังคา');
+  HD([{ face: 'y', t: 1.5, z: 1.1, r: 1.05 }, { face: 'y', t: 2.5, z: 1.0, r: 1.05 }, { face: 'y', t: 3.5, z: 1.1, r: 1.05 }, { face: 'y', t: 4.5, z: 1.0, r: 1.05 }], 'รูกว้างเกิน ผนังด้านบนกับชายคาถล่มตามลงมา', 'โดนหลายนัดติดกัน');
+  HD([{ face: 'y', t: 5.6, z: 2.4, r: 1.0 }, { face: 'x', t: 3.6, z: 0.7, r: 1.0 }, { face: 'roof', t: 5.5, v: 0.3, r: 1.1 }, { face: 'y', t: 1.2, z: 1.6, r: 0.6 }], 'พังหลายจุดตามที่โดนจริง', 'โดนหนักหลายด้าน');
   sec('ที่กำบังและธรรมชาติ');
   add('แนวกระสอบทราย', '3 ชั้น ปีนข้ามได้', 150, 100, 0, 0, (c) => sandbags(c, -2.5, 0, 2.5, 0, 3, 2));
   add('กำแพงหิน', 'สูง 1.2 ม.', 150, 100, 0, 0, (c) => stoneWall(c, -2.5, 0, 2.5, 0, 1.2, 4, false));
