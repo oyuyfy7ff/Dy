@@ -30,6 +30,7 @@
 <header>
   <h1>ตรวจโมเดลก่อนใส่เกม</h1>
   <label>สีประเทศ <select id="col"><option value="#2e86de">ฟ้า</option><option value="#e4572e">แดง</option><option value="#3bb273">เขียว</option><option value="#f2c14e">เหลือง</option><option value="#9b5de5">ม่วง</option></select></label>
+  <label><input type="checkbox" id="depth" checked> โหมดมิติ (ใหม่)</label>
   <label>ลายพราง <select id="pal"><option value="0">เขียวป่า</option><option value="1">ทะเลทราย</option><option value="2">เทาเขียว</option><option value="3">ป่าทึบ</option></select></label>
   <div class="note">หมายเลขกำกับทุกโมเดล ถ้าตัวไหนอยากแก้ บอกหมายเลขได้เลย · <span class="tag new">ใหม่</span> = ยังไม่อยู่ในเกม · <span class="tag old">มีแล้ว</span> = อยู่ในเกมตอนนี้</div>
 </header>
@@ -94,6 +95,7 @@
   }
   function render() {
     const col = document.getElementById('col').value, pal = +document.getElementById('pal').value;
+    IH.MODEL_DEPTH = document.getElementById('depth').checked;
     IH.Models.clear && IH.Models.clear();
     const main = document.getElementById('main'); main.innerHTML = '';
     let num = 1;
@@ -113,7 +115,7 @@
       });
     });
   }
-  document.getElementById('col').onchange = render; document.getElementById('pal').onchange = render;
+  document.getElementById('col').onchange = render; document.getElementById('depth').onchange = render; document.getElementById('pal').onchange = render;
   render();
 })();
 </script>

@@ -30,6 +30,7 @@
 <header>
   <h1>ตรวจโมเดลก่อนใส่เกม</h1>
   <label>สีประเทศ <select id="col"><option value="#2e86de">ฟ้า</option><option value="#e4572e">แดง</option><option value="#3bb273">เขียว</option><option value="#f2c14e">เหลือง</option><option value="#9b5de5">ม่วง</option></select></label>
+  <label><input type="checkbox" id="depth" checked> โหมดมิติ (ใหม่)</label>
   <label>ลายพราง <select id="pal"><option value="0">เขียวป่า</option><option value="1">ทะเลทราย</option><option value="2">เทาเขียว</option><option value="3">ป่าทึบ</option></select></label>
   <div class="note">หมายเลขกำกับทุกโมเดล ถ้าตัวไหนอยากแก้ บอกหมายเลขได้เลย · <span class="tag new">ใหม่</span> = ยังไม่อยู่ในเกม · <span class="tag old">มีแล้ว</span> = อยู่ในเกมตอนนี้</div>
 </header>
@@ -253,7 +254,31 @@
   function poly(x, pts) { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); }
   function lin(x, x0, y0, x1, y1, stops) { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; }
   function rad(x, cx, cy, r1, stops, fx, fy) { const g = x.createRadialGradient(fx ?? cx, fy ?? cy, 0, cx, cy, r1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; }
-  function shadowed(x, f, blur = 7, ox = 3.5, oy = 5) { x.save(); x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = blur; x.shadowOffsetX = ox; x.shadowOffsetY = oy; f(); x.restore(); }
+  // โหมดมิติ (ความหนา/ขอบนูน/เงายาว) เปิดได้ด้วย IH.MODEL_DEPTH = true (ตอนนี้เปิดเฉพาะในแกลเลอรีรอตรวจ)
+  const DEPTH = () => !!IH.MODEL_DEPTH;
+  function shadowed(x, f, blur = 7, ox = 3.5, oy = 5) {
+    x.save();
+    if (DEPTH()) { x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = blur * 1.5; x.shadowOffsetX = ox * 1.8; x.shadowOffsetY = oy * 1.8; }
+    else { x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = blur; x.shadowOffsetX = ox; x.shadowOffsetY = oy; }
+    f(); x.restore();
+  }
+  // ความหนา: วาดรูปซ้ำเลื่อนลงด้านล่าง (ผนังด้านใต้ที่โดนเงา) ไล่จากมืดไปสว่าง
+  function extrude(x, pathFn, h, col) {
+    const n = Math.max(3, Math.round(h / 0.006));
+    for (let k = n; k >= 1; k--) {
+      x.save(); x.translate((h * k) / n * 0.3, (h * k) / n);
+      pathFn(); x.fillStyle = sh(col, 0.55 + 0.35 * (1 - k / n)); x.fill();
+      x.restore();
+    }
+  }
+  // ขอบนูน: ขอบบน-ซ้ายสว่าง ขอบล่าง-ขวามืด
+  function bevel(x, pathFn, w) {
+    w = w || 0.03;
+    x.save(); pathFn(); x.clip(); x.lineWidth = w;
+    x.save(); x.translate(w * 0.45, w * 0.55); pathFn(); x.strokeStyle = 'rgba(255,255,255,0.42)'; x.stroke(); x.restore();
+    x.save(); x.translate(-w * 0.45, -w * 0.55); pathFn(); x.strokeStyle = 'rgba(0,0,0,0.42)'; x.stroke(); x.restore();
+    x.restore();
+  }
   // ลายพรางเป็นก้อนโค้งๆ ตัดตามรูปทรงที่ clip ไว้
   function camo(x, seed, pal, sc) {
     const r = IH.makeRng(seed);
@@ -274,7 +299,9 @@
   // แสงจากมุมซ้ายบน + ขอบมืด
   function lightOver(x, X0, Y0, X1, Y1) { x.fillStyle = lin(x, X0, Y0, X1, Y1, [[0, 'rgba(255,255,255,0.22)'], [0.5, 'rgba(255,255,255,0)'], [1, 'rgba(0,0,0,0.28)']]); x.fillRect(-3, -3, 6, 6); }
   function fillCamo(x, pathFn, seed, pal, sc, X0, Y0, X1, Y1) {
+    if (DEPTH()) extrude(x, pathFn, x.__depth ?? 0.05, pal[3]);
     x.save(); pathFn(); x.clip(); camo(x, seed, pal, sc); lightOver(x, X0, Y0, X1, Y1); x.restore();
+    if (DEPTH()) bevel(x, pathFn, 0.032);
     pathFn(); x.strokeStyle = 'rgba(0,0,0,0.55)'; x.lineWidth = 0.018; x.stroke();
   }
   function panel(x, a, b, c, d) { x.strokeStyle = 'rgba(0,0,0,0.32)'; x.lineWidth = 0.01; x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); }
@@ -442,7 +469,7 @@
       // อาวุธใต้ปีก
       x.fillStyle = '#e8e8e4'; for (const s of [-1, 1]) { rr(x, -0.42, s * 0.62 - 0.012, 0.26, 0.024, 0.012); x.fill(); }
       x.fillStyle = '#5b5f55'; for (const s of [-1, 1]) for (const yy of [0.3, 0.44]) { rr(x, -0.28, s * yy - 0.03, 0.24, 0.06, 0.03); x.fill(); }
-      fillCamo(x, body, 71, P, 0.9, -0.6, -0.5, 0.6, 0.5);
+      x.__depth = 0.022; fillCamo(x, body, 71, P, 0.9, -0.6, -0.5, 0.6, 0.5); x.__depth = undefined;
       // เส้นแผ่นโลหะ + แพนหาง
       panel(x, 0.2, -0.14, -0.44, -0.14); panel(x, 0.2, 0.14, -0.44, 0.14); panel(x, -0.3, -0.62, -0.42, -0.62); panel(x, -0.3, 0.62, -0.42, 0.62);
       x.strokeStyle = sh(P[3], 0.8); x.lineWidth = 0.035; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(-0.58, s * 0.13); x.lineTo(-0.86, s * 0.19); x.stroke(); }
@@ -464,7 +491,7 @@
     return make('dr' + col, 1.4, (x) => {
       const body = () => poly(x, [[0.42, 0], [0.3, -0.06], [-0.22, -0.46], [-0.34, -0.46], [-0.28, -0.08], [-0.4, -0.06], [-0.4, 0.06], [-0.28, 0.08], [-0.34, 0.46], [-0.22, 0.46], [0.3, 0.06]]);
       x.save(); x.translate(0.08, 0.16); x.globalAlpha = 0.25; x.fillStyle = '#000'; body(); x.fill(); x.restore();
-      fillCamo(x, body, 81, ['#b3ae9e', '#9d9887', '#c7c3b5', '#878272'], 0.6, -0.3, -0.3, 0.3, 0.3);
+      x.__depth = 0.015; fillCamo(x, body, 81, ['#b3ae9e', '#9d9887', '#c7c3b5', '#878272'], 0.6, -0.3, -0.3, 0.3, 0.3); x.__depth = undefined;
       x.fillStyle = '#6d695d'; for (const s of [-1, 1]) rr(x, -0.33, s * 0.45 - 0.015, 0.12, 0.03, 0.01), x.fill(); // ครีบปลายปีก
       x.fillStyle = '#5a5850'; x.beginPath(); x.ellipse(0.34, 0, 0.08, 0.045, 0, 0, 7); x.fill(); // หัวรบ
       x.fillStyle = 'rgba(40,40,40,0.35)'; x.beginPath(); x.ellipse(-0.42, 0, 0.025, 0.14, 0, 0, 7); x.fill(); // ใบพัด (เบลอ)
@@ -508,6 +535,7 @@
     // ขอบหญ้า/ดินนุ่มๆ รอบฐาน
     x.save(); blobPath(x, seed, 1.08); x.fillStyle = 'rgba(80,70,50,0.18)'; x.fill(); x.restore();
     shadowed(x, () => { blobPath(x, seed, 0.98); x.fillStyle = base[1]; x.fill(); }, 5, 1.5, 2.5);
+    if (DEPTH()) extrude(x, () => blobPath(x, seed, 0.98), 0.035, '#7a6e55');
     blobPath(x, seed, 0.98); x.fillStyle = lin(x, -1, -1, 1, 1, [[0, base[0]], [1, base[1]]]); x.fill();
     x.save(); blobPath(x, seed, 0.98); x.clip();
     const r = IH.makeRng(seed);
@@ -526,10 +554,12 @@
   // อาคารหลังคาจั่ว
   function gable(x, X, Y, w, h, c, horizontal = true) {
     shadowed(x, () => { x.fillStyle = c; x.fillRect(X, Y, w, h); }, 4, 2, 3);
+    if (DEPTH()) extrude(x, () => { x.beginPath(); x.rect(X, Y, w, h); }, 0.09, '#9a948a'); // ผนังอาคาร
     if (horizontal) {
       x.fillStyle = lin(x, 0, Y, 0, Y + h, [[0, sh(c, 1.3)], [0.5, sh(c, 1.05)], [0.5, sh(c, 0.78)], [1, sh(c, 0.62)]]);
     } else x.fillStyle = lin(x, X, 0, X + w, 0, [[0, sh(c, 1.3)], [0.5, sh(c, 1.05)], [0.5, sh(c, 0.78)], [1, sh(c, 0.62)]]);
     x.fillRect(X, Y, w, h);
+    if (DEPTH()) bevel(x, () => { x.beginPath(); x.rect(X, Y, w, h); }, 0.025);
     x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 0.012; x.strokeRect(X, Y, w, h);
     x.strokeStyle = 'rgba(0,0,0,0.12)'; x.lineWidth = 0.008;
     if (horizontal) for (let i = X + 0.04; i < X + w; i += 0.04) { x.beginPath(); x.moveTo(i, Y); x.lineTo(i, Y + h); x.stroke(); }
@@ -537,6 +567,10 @@
   }
   function tank3d(x, cx, cy, r, h) { // ถังกลม/ไซโล
     shadowed(x, () => { x.fillStyle = '#999'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); }, 5, 2 + h, 3 + h);
+    if (DEPTH()) { // ผนังทรงกระบอก
+      const H = r * 0.9; x.fillStyle = lin(x, cx - r, 0, cx + r, 0, [[0, '#8f9499'], [0.35, '#d5d8da'], [1, '#5f6469']]);
+      x.beginPath(); x.moveTo(cx - r, cy); x.lineTo(cx - r + H * 0.3, cy + H); x.arc(cx + H * 0.3, cy + H, r, Math.PI, 0, true); x.lineTo(cx + r, cy); x.closePath(); x.fill();
+    }
     x.fillStyle = rad(x, cx, cy, r, [[0, '#fbfbfa'], [0.6, '#cfd2d4'], [1, '#868b90']], cx - r * 0.35, cy - r * 0.35); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
     x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 0.012; x.beginPath(); x.arc(cx, cy, r * 0.62, 0, 7); x.stroke();
   }
@@ -693,7 +727,7 @@
   function building(type, col, pal) { return make('b' + type + col + pal, 2.1, (x) => BUILD[type](x, col, pal)); }
 
   // ส่งเครื่องมือวาดออกไปให้ไฟล์โมเดลชุดใหม่ (แกลเลอรีรอตรวจ) ใช้ร่วมกัน
-  IH.ModelKit = { S, CAMO, AIR, sh, rr, poly, lin, rad, shadowed, camo, lightOver, fillCamo, panel, roundel, flagPatch, make, tracks, ground, blobPath, gable, tank3d, truck, flag };
+  IH.ModelKit = { S, CAMO, AIR, sh, extrude, bevel, DEPTH, rr, poly, lin, rad, shadowed, camo, lightOver, fillCamo, panel, roundel, flagPatch, make, tracks, ground, blobPath, gable, tank3d, truck, flag };
   IH.Models = { S, CAMO, tankHull, tankTurret, sphHull, sphTurret, squad, jet, drone, missile, building, samLauncher, radarDish, clear: () => cache.clear() };
 })();
 
@@ -704,10 +738,11 @@
 (function () {
   'use strict';
   const IH = window.IH, K = IH.ModelKit, M = IH.Models;
-  const { CAMO, AIR, sh, rr, poly, lin, rad, shadowed, fillCamo, panel, roundel, flagPatch, make, tracks, ground, blobPath, gable, tank3d, truck, flag } = K;
+  const { CAMO, AIR, sh, extrude, bevel, DEPTH, rr, poly, lin, rad, shadowed, fillCamo, panel, roundel, flagPatch, make, tracks, ground, blobPath, gable, tank3d, truck, flag } = K;
   const NAVY = ['#7d868e', '#6b747c', '#8f979e', '#5c646b'];
   const wheels = (x, xs, y, r) => { x.fillStyle = '#151515'; for (const xx of xs) for (const s of [-1, 1]) { rr(x, xx - r, s * y - r * 0.45, r * 2, r * 0.9, r * 0.3); x.fill(); } };
   const hullShadow = (x, f) => shadowed(x, () => { x.fillStyle = '#000'; f(); x.fill(); });
+  const block = (x, X, Y, w, h, c, d) => { const p = () => rr(x, X, Y, w, h, 0.02); if (DEPTH()) extrude(x, p, d || 0.06, c); x.fillStyle = lin(x, X, Y, X + w, Y + h, [[0, sh(c, 1.18)], [1, sh(c, 0.85)]]); p(); x.fill(); if (DEPTH()) bevel(x, p, 0.02); };
   const glass = (x, X, Y, w, h) => { x.fillStyle = lin(x, X, Y, X + w, Y + h, [[0, '#cfeaff'], [0.4, '#3e6c8e'], [1, '#0d1b27']]); rr(x, X, Y, w, h, Math.min(w, h) * 0.4); x.fill(); };
   const wake = (x, L) => { x.strokeStyle = 'rgba(255,255,255,0.5)'; x.lineWidth = 0.03; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(-L, s * 0.04); x.quadraticCurveTo(-L - 0.3, s * 0.12, -L - 0.7, s * 0.3); x.stroke(); } x.fillStyle = 'rgba(255,255,255,0.25)'; x.beginPath(); x.ellipse(-L - 0.2, 0, 0.3, 0.06, 0, 0, 7); x.fill(); };
 
@@ -767,7 +802,7 @@
     const body = () => { x.beginPath(); x.moveTo(1.4, 0); x.quadraticCurveTo(1.2, -0.1, 0.8, -0.11); x.lineTo(0.3, -0.12); x.lineTo(-0.5, -1.25); x.lineTo(-0.72, -1.25); x.lineTo(-0.35, -0.12); x.lineTo(-1.05, -0.1); x.lineTo(-1.3, -0.48); x.lineTo(-1.45, -0.48); x.lineTo(-1.4, -0.08); x.lineTo(-1.5, 0); x.lineTo(-1.4, 0.08); x.lineTo(-1.45, 0.48); x.lineTo(-1.3, 0.48); x.lineTo(-1.05, 0.1); x.lineTo(-0.35, 0.12); x.lineTo(-0.72, 1.25); x.lineTo(-0.5, 1.25); x.lineTo(0.3, 0.12); x.lineTo(0.8, 0.11); x.quadraticCurveTo(1.2, 0.1, 1.4, 0); x.closePath(); };
     x.save(); x.translate(0.25, 0.45); x.globalAlpha = 0.25; x.fillStyle = '#000'; body(); x.fill(); x.restore();
     x.fillStyle = '#4c5258'; for (const s of [-1, 1]) for (const d of [0.45, 0.8]) { rr(x, 0.05 - d * 0.6, s * d - 0.05, 0.3, 0.1, 0.05); x.fill(); } // เครื่องยนต์
-    fillCamo(x, body, 241, ['#5e6670', '#4f565e', '#6c747c', '#454b52'], 1, -1, -1, 1, 1);
+    x.__depth = 0.022; fillCamo(x, body, 241, ['#5e6670', '#4f565e', '#6c747c', '#454b52'], 1, -1, -1, 1, 1); x.__depth = undefined;
     panel(x, 0.3, -0.12, -1.0, -0.1); panel(x, 0.3, 0.12, -1.0, 0.1);
     glass(x, 1.0, -0.06, 0.2, 0.12);
     for (const s of [-1, 1]) roundel(x, -0.45, s * 0.8, 0.09, col);
@@ -775,7 +810,7 @@
   N.cas = (col) => make('n_cas' + col, 2.6, (x) => { // เครื่องบินโจมตีสนับสนุนภาคพื้น (ปีกตรง เครื่องยนต์ท้าย)
     const body = () => { x.beginPath(); x.moveTo(0.95, 0); x.quadraticCurveTo(0.85, -0.07, 0.6, -0.08); x.lineTo(0.2, -0.08); x.lineTo(0.15, -0.9); x.lineTo(-0.12, -0.9); x.lineTo(-0.12, -0.08); x.lineTo(-0.7, -0.07); x.lineTo(-0.78, -0.36); x.lineTo(-0.92, -0.36); x.lineTo(-0.88, -0.05); x.lineTo(-0.9, 0); x.lineTo(-0.88, 0.05); x.lineTo(-0.92, 0.36); x.lineTo(-0.78, 0.36); x.lineTo(-0.7, 0.07); x.lineTo(-0.12, 0.08); x.lineTo(-0.12, 0.9); x.lineTo(0.15, 0.9); x.lineTo(0.2, 0.08); x.lineTo(0.6, 0.08); x.quadraticCurveTo(0.85, 0.07, 0.95, 0); x.closePath(); };
     x.save(); x.translate(0.2, 0.35); x.globalAlpha = 0.25; x.fillStyle = '#000'; body(); x.fill(); x.restore();
-    fillCamo(x, body, 251, ['#7d8579', '#6b7367', '#8f978a', '#5a6157'], 0.9, -0.8, -0.8, 0.8, 0.8);
+    x.__depth = 0.022; fillCamo(x, body, 251, ['#7d8579', '#6b7367', '#8f978a', '#5a6157'], 0.9, -0.8, -0.8, 0.8, 0.8); x.__depth = undefined;
     for (const s of [-1, 1]) { x.fillStyle = lin(x, 0, s * 0.18 - 0.07, 0, s * 0.18 + 0.07, [[0, '#9aa098'], [1, '#4c524b']]); rr(x, -0.6, s * 0.16 - 0.07, 0.3, 0.14, 0.07); x.fill(); x.fillStyle = '#222'; x.beginPath(); x.arc(-0.6, s * 0.16, 0.05, 0, 7); x.fill(); }
     x.fillStyle = '#555b55'; for (const s of [-1, 1]) for (const yy of [0.35, 0.5, 0.65]) { rr(x, -0.05, s * yy - 0.025, 0.22, 0.05, 0.025); x.fill(); }
     glass(x, 0.45, -0.045, 0.16, 0.09);
@@ -803,7 +838,7 @@
     const body = () => { x.beginPath(); x.moveTo(1.2, 0); x.quadraticCurveTo(1.1, -0.17, 0.8, -0.18); x.lineTo(-0.9, -0.15); x.lineTo(-1.2, -0.05); x.lineTo(-1.25, 0); x.lineTo(-1.2, 0.05); x.lineTo(-0.9, 0.15); x.lineTo(0.8, 0.18); x.quadraticCurveTo(1.1, 0.17, 1.2, 0); x.closePath(); };
     const wing = () => poly(x, [[0.35, -1.3], [0.1, -1.3], [0.05, 1.3], [0.35, 1.3]]);
     x.save(); x.translate(0.25, 0.45); x.globalAlpha = 0.25; x.fillStyle = '#000'; body(); x.fill(); wing(); x.fill(); x.restore();
-    fillCamo(x, body, 271, ['#7b8270', '#6a7161', '#8c937f', '#575d4f'], 1, -1, -0.3, 1, 0.3);
+    x.__depth = 0.022; fillCamo(x, body, 271, ['#7b8270', '#6a7161', '#8c937f', '#575d4f'], 1, -1, -0.3, 1, 0.3); x.__depth = undefined;
     x.fillStyle = lin(x, 0.05, 0, 0.35, 0, [[0, '#8a9180'], [1, '#626956']]); wing(); x.fill();
     for (const s of [-1, 1]) for (const d of [0.45, 0.85]) { x.fillStyle = '#4c5246'; rr(x, 0.25, s * d - 0.06, 0.25, 0.12, 0.05); x.fill(); x.fillStyle = 'rgba(30,30,30,0.3)'; x.beginPath(); x.ellipse(0.52, s * d, 0.03, 0.22, 0, 0, 7); x.fill(); }
     x.fillStyle = '#626956'; poly(x, [[-0.9, -0.55], [-1.1, -0.55], [-1.2, 0.55], [-0.95, 0.55]]); x.fill();
@@ -845,13 +880,13 @@
     const hull = () => { x.beginPath(); x.moveTo(L, 0); x.quadraticCurveTo(L * 0.55, -B, 0, -B); x.lineTo(-L * 0.92, -B * 0.9); x.quadraticCurveTo(-L, 0, -L * 0.92, B * 0.9); x.lineTo(0, B); x.quadraticCurveTo(L * 0.55, B, L, 0); x.closePath(); };
     wake(x, L * 0.95);
     shadowed(x, () => { hull(); x.fillStyle = '#000'; x.fill(); }, 6, 2, 4);
-    fillCamo(x, hull, seed, pal, 0.8, -L, -B, L, B);
+    x.__depth = 0.07; fillCamo(x, hull, seed, pal, 0.8, -L, -B, L, B); x.__depth = undefined;
     return hull;
   };
   N.destroyer = (col) => make('n_dd' + col, 3.2, (x) => { // เรือพิฆาต
     shipHull(x, 1.4, 0.19, NAVY, 281);
-    x.fillStyle = '#9aa1a7'; rr(x, -0.3, -0.12, 0.6, 0.24, 0.03); x.fill(); // โครงสร้างกลางลำ
-    x.fillStyle = '#80878d'; rr(x, -0.15, -0.08, 0.3, 0.16, 0.02); x.fill();
+    block(x, -0.3, -0.12, 0.6, 0.24, '#9aa1a7', 0.08); // โครงสร้างกลางลำ
+    block(x, -0.15, -0.08, 0.3, 0.16, '#80878d', 0.07);
     x.fillStyle = '#2b3035'; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) x.fillRect(0.45 + i * 0.07, -0.06 + j * 0.07, 0.055, 0.055); // ช่องยิงแนวดิ่ง VLS
     x.fillStyle = '#c9cdd0'; x.beginPath(); x.arc(0.95, 0, 0.07, 0, 7); x.fill(); x.fillStyle = '#555'; x.fillRect(0.95, -0.015, 0.22, 0.03); // ปืนหัวเรือ
     x.strokeStyle = '#d8dcdf'; x.lineWidth = 0.025; x.beginPath(); x.arc(-1.0, 0, 0.12, 0, 7); x.stroke(); // ลานจอดฮ.
@@ -860,7 +895,7 @@
   });
   N.frigate = (col) => make('n_ff' + col, 2.6, (x) => { // เรือฟริเกต
     shipHull(x, 1.05, 0.15, NAVY, 291);
-    x.fillStyle = '#9aa1a7'; rr(x, -0.3, -0.1, 0.55, 0.2, 0.03); x.fill();
+    block(x, -0.3, -0.1, 0.55, 0.2, '#9aa1a7', 0.07);
     x.fillStyle = '#2b3035'; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) x.fillRect(0.35 + i * 0.07, -0.06 + j * 0.07, 0.055, 0.055);
     x.fillStyle = '#c9cdd0'; x.beginPath(); x.arc(0.7, 0, 0.06, 0, 7); x.fill(); x.fillStyle = '#555'; x.fillRect(0.7, -0.012, 0.18, 0.024);
     x.strokeStyle = '#d8dcdf'; x.lineWidth = 0.02; x.beginPath(); x.arc(-0.75, 0, 0.09, 0, 7); x.stroke();
@@ -870,19 +905,21 @@
     wake(x, 2.1);
     const deck = () => poly(x, [[2.2, -0.1], [2.25, 0.1], [1.4, 0.42], [-1.9, 0.42], [-2.1, 0.2], [-2.1, -0.32], [-0.4, -0.45], [0.9, -0.3]]);
     shadowed(x, () => { deck(); x.fillStyle = '#000'; x.fill(); }, 8, 3, 6);
+    if (DEPTH()) extrude(x, deck, 0.1, '#5a6066');
     x.fillStyle = lin(x, 0, -0.45, 0, 0.42, [[0, '#6a7076'], [1, '#4d5257']]); deck(); x.fill();
+    if (DEPTH()) bevel(x, deck, 0.03);
     x.strokeStyle = 'rgba(255,255,255,0.8)'; x.lineWidth = 0.02; x.setLineDash([0.1, 0.08]);
     x.beginPath(); x.moveTo(-1.9, 0.3); x.lineTo(0.9, -0.28); x.stroke(); // ทางวิ่งเฉียง
     x.beginPath(); x.moveTo(0.4, 0.15); x.lineTo(2.1, 0.0); x.stroke(); x.setLineDash([]); // แคตาพัลต์
     x.fillStyle = '#e6c23a'; x.fillRect(-1.95, -0.25, 0.04, 0.5);
-    x.fillStyle = '#8c939a'; rr(x, 0.2, 0.25, 0.35, 0.14, 0.02); x.fill(); x.fillStyle = '#b5bbc0'; rr(x, 0.27, 0.27, 0.2, 0.1, 0.02); x.fill(); // เกาะบัญชาการ
+    block(x, 0.2, 0.25, 0.35, 0.14, '#8c939a', 0.12); block(x, 0.27, 0.27, 0.2, 0.1, '#b5bbc0', 0.08); // เกาะบัญชาการ
     for (const [jx, jy, a] of [[1.3, 0.25, 3.0], [1.0, 0.3, 3.0], [-1.2, -0.15, 0.2], [-0.9, -0.2, 0.2], [-0.6, -0.25, 0.2]]) { x.save(); x.translate(jx, jy); x.rotate(a); x.drawImage(M.jet(col), -0.35, -0.35, 0.7, 0.7); x.restore(); }
     flagPatch(x, -1.8, 0.3, 0.1, 0.07, col);
   });
   N.sub = (col) => make('n_ss' + col, 2.6, (x) => { // เรือดำน้ำ
     x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 0.02; x.beginPath(); x.moveTo(-1.0, 0); x.lineTo(-1.5, 0); x.stroke();
     x.fillStyle = lin(x, 0, -0.1, 0, 0.1, [[0, '#3c4247'], [0.5, '#22272b'], [1, '#121518']]); x.beginPath(); x.ellipse(0, 0, 1.0, 0.1, 0, 0, 7); x.fill();
-    x.fillStyle = '#2d3236'; rr(x, 0.15, -0.035, 0.22, 0.07, 0.03); x.fill(); x.fillRect(0.22, -0.12, 0.04, 0.24); // หอบังคับการ+หางเสือ
+    block(x, 0.15, -0.035, 0.22, 0.07, '#2d3236', 0.05); x.fillStyle = '#2d3236'; x.fillRect(0.22, -0.12, 0.04, 0.24); // หอบังคับการ+หางเสือ
     x.fillStyle = '#1b1f22'; for (const s of [-1, 1]) poly(x, [[-0.85, 0], [-0.98, s * 0.16], [-0.93, s * 0.16], [-0.8, 0]]), x.fill();
     x.fillStyle = col; x.fillRect(0.24, -0.02, 0.06, 0.04);
   });
@@ -939,6 +976,7 @@
     x.stroke(); x.strokeStyle = '#3a2f22'; x.lineWidth = 0.04; x.stroke();
     const hex = () => { x.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; i ? x.lineTo(Math.cos(a) * 0.42, Math.sin(a) * 0.42) : x.moveTo(0.42, 0); } x.closePath(); };
     shadowed(x, () => { hex(); x.fillStyle = '#777'; x.fill(); }, 6, 3, 4);
+    if (DEPTH()) extrude(x, hex, 0.12, '#8a877f');
     x.fillStyle = rad(x, 0, 0, 0.45, [[0, '#c3c0b6'], [1, '#7b786f']], -0.12, -0.12); hex(); x.fill();
     x.fillStyle = '#1b1b1b'; for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 + 0.52; x.save(); x.translate(Math.cos(a) * 0.34, Math.sin(a) * 0.34); x.rotate(a); x.fillRect(-0.02, -0.08, 0.04, 0.16); x.restore(); } // ช่องยิง
     x.fillStyle = '#6d7a52'; x.beginPath(); x.arc(0, 0, 0.12, 0, 7); x.fill();
@@ -957,6 +995,7 @@
     ground(x, 'concrete', 361);
     const oct = (r) => { x.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4 + Math.PI / 8; i ? x.lineTo(Math.cos(a) * r, Math.sin(a) * r) : x.moveTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); };
     shadowed(x, () => { oct(0.55); x.fillStyle = '#888'; x.fill(); }, 6, 3, 4);
+    if (DEPTH()) extrude(x, () => oct(0.55), 0.08, '#8a8d90');
     x.fillStyle = rad(x, 0, 0, 0.55, [[0, '#cfd1d3'], [1, '#7c8084']], -0.15, -0.15); oct(0.55); x.fill();
     x.fillStyle = '#e8c11b'; x.beginPath(); x.arc(0, 0, 0.3, 0, 7); x.fill();
     x.fillStyle = '#111'; for (let a = 0; a < 3; a++) { x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 0.27, a * 2.094 - 1.57 - 0.52, a * 2.094 - 1.57 + 0.52); x.closePath(); x.fill(); }
@@ -1035,6 +1074,7 @@
   }
   function render() {
     const col = document.getElementById('col').value, pal = +document.getElementById('pal').value;
+    IH.MODEL_DEPTH = document.getElementById('depth').checked;
     IH.Models.clear && IH.Models.clear();
     const main = document.getElementById('main'); main.innerHTML = '';
     let num = 1;
@@ -1054,7 +1094,7 @@
       });
     });
   }
-  document.getElementById('col').onchange = render; document.getElementById('pal').onchange = render;
+  document.getElementById('col').onchange = render; document.getElementById('depth').onchange = render; document.getElementById('pal').onchange = render;
   render();
 })();
 </script>
