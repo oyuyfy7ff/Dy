@@ -23,6 +23,7 @@
   .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 7px; margin-left: 6px; vertical-align: middle; }
   .tag.new { background: rgba(79,217,139,.16); color: var(--new); }
   .tag.old { background: rgba(255,255,255,.08); color: var(--muted); }
+  .tag.fix { background: rgba(255,181,71,.18); color: var(--accent); }
   .num { color: var(--muted); font-size: 12px; margin-right: 4px; }
 </style>
 </head>
@@ -45,9 +46,11 @@
   // [ชื่อ, คำอธิบาย, ฟังก์ชันได้ภาพ, ใหม่?, พื้น(land/sea/air), ขนาดซูม]
   const GROUPS = [
     ['ภาคพื้นดิน', [
-      ['รถถังหลัก', 'ป้อมหมุนได้ ปืน 120 มม.', (c, p) => [M.tankHull(c, p), M.tankTurret(c, p)], 0, 'land', 1.3],
+      ['รถถังหลัก (แก้ใหม่)', 'สัดส่วนตาม M1: ตัวถัง 7.9×3.7 ม. ลำกล้องยื่น 1.9 ม. · เกราะหุ้มโคนปืนกลืนกับป้อม', (c, p) => [N.mbtHull(c, p), N.mbtTurret(c, p)], 2, 'land', 1.25],
+      ['รถถังหลัก (แบบเดิม)', 'ไว้เทียบ', (c, p) => [M.tankHull(c, p), M.tankTurret(c, p)], 0, 'land', 1.3],
       ['รถรบทหารราบ', 'ปืนกลหนัก 30 มม. + จรวดต่อสู้รถถัง บรรทุกทหาร', (c, p) => [N.ifv(c, p)], 1, 'land', 1.3],
-      ['ปืนใหญ่อัตตาจร', 'ปืน 155 มม. ยิงไกล', (c, p) => [M.sphHull(c, p), M.sphTurret(c, p)], 0, 'land', 1.1],
+      ['ปืนใหญ่อัตตาจร (แก้ใหม่)', 'สัดส่วนตาม M109: ตัวถัง 6.2×3.3 ม. รวมลำกล้อง 9.1 ม. · ป้อมท้าย ปากลำกล้องมีเบรก', (c, p) => [N.sphHull2(c, p), N.sphTurret2(c, p)], 2, 'land', 1.05],
+      ['ปืนใหญ่อัตตาจร (แบบเดิม)', 'ไว้เทียบ', (c, p) => [M.sphHull(c, p), M.sphTurret(c, p)], 0, 'land', 1.1],
       ['จรวดหลายลำกล้อง', 'ยิงจรวดเป็นชุด ครอบคลุมพื้นที่', (c, p) => [N.mlrs(c, p)], 1, 'land', 1.2],
       ['หมู่ทหารราบ', '4 นาย', (c, p) => [M.squad(c, p)], 0, 'land', 1.6],
       ['รถบรรทุกส่งกำลังบำรุง', 'ขนเสบียง/กระสุน', (c, p) => [N.truck(c, p)], 1, 'land', 1.5],
@@ -55,7 +58,8 @@
       ['แท่นยิงขีปนาวุธต่อต้านอากาศยาน', 'SAM 4 ท่อ', (c, p) => [M.samLauncher(c, p)], 0, 'land', 1.4],
     ]],
     ['อากาศยานและอาวุธ', [
-      ['เครื่องบินขับไล่โจมตี', 'ใช้ซ้ำได้ บินกลับฐาน', (c) => [M.jet(c)], 0, 'air', 0.75],
+      ['เครื่องบินขับไล่ (แก้ใหม่)', 'สัดส่วนตาม F-16: ยาว 15 ม. ปีก 9.8 ม. ลู่ 40° · โคนปีกโค้งกลืนลำตัว อาวุธมีเสาแขวน', (c) => [N.fighter(c)], 2, 'air', 0.78],
+      ['เครื่องบินขับไล่ (แบบเดิม)', 'ไว้เทียบ', (c) => [M.jet(c)], 0, 'air', 0.75],
       ['เครื่องบินทิ้งระเบิด', 'ปีกลู่ 4 เครื่องยนต์ บรรทุกระเบิดมาก', (c) => [N.bomber(c)], 1, 'air', 0.5],
       ['เครื่องบินโจมตีภาคพื้น', 'ปีกตรง สนับสนุนทหารราบ (CAS)', (c) => [N.cas(c)], 1, 'air', 0.7],
       ['เฮลิคอปเตอร์โจมตี', 'จรวดใต้ปีกสั้น', (c, p) => [N.heli(c, p)], 1, 'air', 0.95],
@@ -110,7 +114,8 @@
         for (const img of fn(col, pal)) { const s = img.width / IH.ModelKit.S * PX * zoom; x.drawImage(img, -s / 2, -s / 2, s, s); }
         card.appendChild(cv);
         const meta = document.createElement('div'); meta.className = 'meta';
-        meta.innerHTML = `<b><span class="num">#${num++}</span>${name}<span class="tag ${isNew ? 'new' : 'old'}">${isNew ? 'ใหม่' : 'มีแล้ว'}</span></b><span>${desc}</span>`;
+        const tg = isNew === 2 ? ['fix', 'แก้ใหม่'] : isNew ? ['new', 'ใหม่'] : ['old', 'มีแล้ว'];
+        meta.innerHTML = `<b><span class="num">#${num++}</span>${name}<span class="tag ${tg[0]}">${tg[1]}</span></b><span>${desc}</span>`;
         card.appendChild(meta); grid.appendChild(card);
       });
     });
