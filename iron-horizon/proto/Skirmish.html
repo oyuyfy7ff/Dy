@@ -804,7 +804,7 @@
   // =====================================================================
   const TW = 64, TH = 32, PAD = 90, OXc = N * TW / 2 + TW / 2;
   const P = (x, y, z) => [OXc + (x - y) * TW / 2, PAD + (x + y) * TH / 2 - (z || 0)];
-  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
   let DPR = 1, W = 0, H = 0;
   const cam = { x: 0, y: 0, z: 1 };
   const R = { gc: null, gfor: null, mi: 0, fx: [], parts: [], sel: { sq: new Set(), tk: new Set() }, dig: false, marks: [], paused: false, speed: 1, fps: 0 };
@@ -983,6 +983,12 @@
     else { ctx.fillStyle = 'rgba(30,26,22,0.6)'; ctx.beginPath(); ctx.ellipse(sx, sy - 18, 30, 12, 0, 0, 7); ctx.fill(); }
   }
 
+  function drawFlag(p, t) {
+    const [px, py] = P(p.x, p.y), col = p.own === 0 ? '#5fb4ff' : p.own === 1 ? '#ff5a4a' : '#e6e6e6';
+    ctx.strokeStyle = '#d8d8d0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py - 46); ctx.stroke();
+    const wv = Math.sin(t * 4) * 2; poly(ctx, [[px, py - 46], [px + 22, py - 41 + wv], [px, py - 34]], col, 'rgba(0,0,0,0.4)');
+    ctx.fillStyle = '#111'; ctx.font = 'bold 10px system-ui'; ctx.fillText(p.n, px + 4, py - 37.5);
+  }
   const UNI = ['#5b6f3e', '#9a8458'], HELM = ['#46572f', '#7d6b45'], BAND = ['#5fb4ff', '#ff5a4a'];
   function drawSoldier(u, x, y, t, sel) {
     const [sx, sy0] = P(x, y), side = u.side;
@@ -1116,10 +1122,7 @@
         } else drawSoldier(u, e.ix, e.iy, t, selSq.has(u.sq));
       } else if (e.h) drawHouse(e.h);
       else if (e.p) {
-        const p = e.p, [px, py] = P(p.x, p.y), col = p.own === 0 ? '#5fb4ff' : p.own === 1 ? '#ff5a4a' : '#e6e6e6';
-        ctx.strokeStyle = '#d8d8d0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py - 46); ctx.stroke();
-        const wv = Math.sin(t * 4) * 2; poly(ctx, [[px, py - 46], [px + 22, py - 41 + wv], [px, py - 34]], col, 'rgba(0,0,0,0.4)');
-        ctx.fillStyle = '#111'; ctx.font = 'bold 10px system-ui'; ctx.fillText(p.n, px + 4, py - 37.5);
+        drawFlag(e.p, t);
       } else {
         const { o, x, y } = e, i = y * N + x;
         if (o === BAG) drawBag(x, y, G.odir[i]); else if (o === WALL) drawWall(x, y, G.odir[i], G.ohp[i]); else if (o === TREE) drawTree(x, y, t);
@@ -1260,6 +1263,11 @@
     updateHud(true);
   }
   const qs = new URLSearchParams(location.search);
+  window.SK = { newGame, step, issue, serialize, deserialize, hashG, infCost, tankCost, N, COST,
+    get G() { return G; }, set G(v) { G = v; }, start, lookAt, cam, consts: { WALL, HOUSE, TREE, ROCK, WRECK, BAG },
+    // สำหรับหน้าตรวจโมเดล: วาดชิ้นเดียวกับในเกมลง canvas อื่น
+    art: { setCtx(c) { ctx = c; }, setGround(c) { R.gctx = c; }, P, TW, TH, tileSpace, stamp, drawSoldier, drawTank, drawHouse, drawBag, drawWall, drawTree, drawRock, drawRubble, drawFlag } };
+  if (window.GALLERY) return;
   resize(); addEventListener('resize', resize);
   start(parseInt(qs.get('seed'), 10) || ((Math.random() * 1e9) | 0) + 1);
   if (qs.get('nohelp') !== '1') { $('help').style.display = 'grid'; R.paused = true; updateHud(true); }
@@ -1280,9 +1288,6 @@
   }
   requestAnimationFrame(frame);
 
-  // ช่องทางสำหรับชุดทดสอบ
-  window.SK = { newGame, step, issue, serialize, deserialize, hashG, infCost, tankCost, N, COST,
-    get G() { return G; }, set G(v) { G = v; }, start, lookAt, cam, consts: { WALL, HOUSE, TREE, ROCK, WRECK, BAG } };
 })();
 </script>
 </body>

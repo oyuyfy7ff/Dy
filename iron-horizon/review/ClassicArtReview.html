@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classic Art Review</title>
+<style>
+  :root { --bg: #0b1118; --card: #16202c; --line: rgba(148,178,210,.18); --text: #eaf1f8; --muted: #8ea2b7; --accent: #ffb547; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Noto Sans Thai", Tahoma, sans-serif; }
+  main { max-width: 1300px; margin: 0 auto; padding: 14px 16px 40px; }
+  h1 { margin: 0 0 4px; font-size: 19px; }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  h2 { font-size: 16px; color: var(--accent); margin: 22px 0 10px; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .scene { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .scene canvas { width: 100%; height: auto; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-width: 100%; }
+  .card canvas { max-width: 100%; height: auto; }
+  .card div { padding: 6px 9px 9px; font-size: 13px; line-height: 1.4; max-width: 100%; }
+  .card b { color: var(--accent); margin-right: 4px; }
+  .card small { color: var(--muted); display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ตรวจภาพ: สไตล์ RTS มุมเฉียงยุคคลาสสิก (ยังไม่ใส่ลงเกม รอคำว่า "ผ่าน")</h1>
+  <div class="note">เรนเดอร์จากโมเดล 3 มิติที่เขียนด้วยโค้ดของเราเอง แล้วแสดงแบบพิกเซลคมๆ (ขยาย 2 เท่า) · แสงมาจากมุมซ้ายบน ทุกชิ้นมีเงา ·
+    ขนาดอิงของจริง: ทหารสูง 1.8 ม., รถถังตัวถัง 7.9×3.7 ม. ลำกล้องยื่นพ้นตัวถัง ~1.9 ม. · อยากแก้ชิ้นไหน บอกหมายเลขได้เลย</div>
+  <h2>ฉากตัวอย่าง</h2>
+  <div class="scene"><canvas id="scene"></canvas></div>
+  <div id="sections"></div>
+</main>
+<script>
+(function () {
+  'use strict';
+  // ---------------- พื้นฐาน ----------------
+  const ZM = 17; // พิกเซลต่อ 1 เมตรแนวตั้ง (แนวราบ: 1 ม. = (16, 8) พิกเซล)
+  let OX = 0, OY = 0;
+  const pr = (x, y, z) => [OX + (x - y) * 16, OY + (x + y) * 8 - (z || 0) * ZM];
+  const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const V = [0.612, 0.612, 0.5], L = nrm([-0.62, -0.32, 0.72]);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const hex = (h) => { if (h[0] !== '#') return h.match(/[\d.]+/g).slice(0, 3).map(Number); const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const sh = (h, f) => { const c = typeof h === 'string' ? hex(h) : h; const g = (v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) * 0.8 : v * f))); return `rgb(${g(c[0])},${g(c[1])},${g(c[2])})`; };
+  const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  function hash2(x, y, s) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+  function vn(x, y, s) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = hash2(ix, iy, s), b = hash2(ix + 1, iy, s), c = hash2(ix, iy + 1, s), d = hash2(ix + 1, iy + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+  const fbm = (x, y, s) => vn(x, y, s) * 0.5 + vn(x * 2.1, y * 2.1, s + 1) * 0.25 + vn(x * 4.3, y * 4.3, s + 2) * 0.15 + vn(x * 8.7, y * 8.7, s + 3) * 0.1;
+  function poly(c, pts, fill, stroke, lw) { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 0.6; c.stroke(); } }
+  function blob(c, x, y, rx, ry, a, blur) { c.save(); c.filter = `blur(${blur || 2}px)`; c.fillStyle = `rgba(0,0,0,${a})`; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); c.restore(); }
+  // เงาตกพื้น: เลื่อนไปทางขวาล่าง (ตรงข้ามแสง)
+  const SHX = 0.55, SHY = 0.3;
+  function grain(c, amt, seed) {
+    const W = c.canvas.width, H = c.canvas.height, im = c.getImageData(0, 0, W, H), d = im.data;
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) { if (!d[i + 3]) continue; const n = (hash2(p % W, (p / W) | 0, seed) - 0.5) * amt; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    c.putImageData(im, 0, 0);
+  }
+
+  // ---------------- ตัวเรนเดอร์ 3 มิติ (ชิ้นนูน แสง Lambert) ----------------
+  function prism(A, B, col) { const f = [A.slice().reverse(), B.slice()]; for (let i = 0; i < A.length; i++) { const j = (i + 1) % A.length; f.push([A[i], A[j], B[j], B[i]]); } return { faces: f, col }; }
+  const exY = (pf, y0, y1, col) => prism(pf.map(([x, z]) => [x, y0, z]), pf.map(([x, z]) => [x, y1, z]), col);
+  const exX = (pf, x0, x1, col) => prism(pf.map(([y, z]) => [x0, y, z]), pf.map(([y, z]) => [x1, y, z]), col);
+  function exZ(pf, z0, z1, col, s, dx) { s = s || 1; dx = dx || 0; const cx = pf.reduce((a, p) => a + p[0], 0) / pf.length, cy = pf.reduce((a, p) => a + p[1], 0) / pf.length; return prism(pf.map(([x, y]) => [x, y, z0]), pf.map(([x, y]) => [cx + (x - cx) * s + dx, cy + (y - cy) * s, z1]), col); }
+  const ring = (r, n, a, b, rot) => Array.from({ length: n }, (_, k) => [a + r * Math.cos((k / n) * 6.283 + (rot || 0)), b + r * Math.sin((k / n) * 6.283 + (rot || 0))]);
+  function xform(part, ang, tx, ty, tz, px, py) { const c = Math.cos(ang), s = Math.sin(ang); px = px || 0; py = py || 0; return { col: part.col, faces: part.faces.map((f) => f.map(([x, y, z]) => [tx + px + (x - px) * c - (y - py) * s, ty + py + (x - px) * s + (y - py) * c, z + (tz || 0)])), edge: part.edge }; }
+  function drawParts(c, parts, opt) {
+    opt = opt || {};
+    const list = parts.map((p) => { let n = 0, sx = 0, sy = 0, sz = 0; for (const f of p.faces) for (const v of f) { sx += v[0]; sy += v[1]; sz += v[2]; n++; } const ce = [sx / n, sy / n, sz / n]; return { p, ce, d: dot(ce, V) + (p.bias || 0) }; });
+    list.sort((a, b) => a.d - b.d);
+    for (const { p, ce } of list) {
+      const fs = [];
+      for (const f of p.faces) {
+        const a = f[0], b = f[1], cc = f[2];
+        let n = nrm([(b[1] - a[1]) * (cc[2] - a[2]) - (b[2] - a[2]) * (cc[1] - a[1]), (b[2] - a[2]) * (cc[0] - a[0]) - (b[0] - a[0]) * (cc[2] - a[2]), (b[0] - a[0]) * (cc[1] - a[1]) - (b[1] - a[1]) * (cc[0] - a[0])]);
+        let fc = [0, 0, 0]; for (const v of f) { fc[0] += v[0]; fc[1] += v[1]; fc[2] += v[2]; } fc = fc.map((v) => v / f.length);
+        if (dot(n, [fc[0] - ce[0], fc[1] - ce[1], fc[2] - ce[2]]) < 0) n = n.map((v) => -v);
+        if (dot(n, V) <= 0.01) continue;
+        fs.push({ f, n, d: dot(fc, V) });
+      }
+      fs.sort((a, b) => a.d - b.d);
+      for (const { f, n } of fs) {
+        const lit = Math.max(0, dot(n, L)), k = 0.42 + 0.72 * lit + (n[2] > 0.9 ? 0.04 : 0);
+        const col = sh(p.col, k);
+        poly(c, f.map((v) => pr(v[0], v[1], v[2])), col, opt.noEdge ? null : sh(p.col, k * 0.72), 0.5);
+      }
+    }
+  }
+
+  // ---------------- รถถังหลัก (สัดส่วนจริง: 7.9 x 3.66 ม. สูง ~2.4 ม.) ----------------
+  function tank(c, x, y, ang, tAng, side, wreck) {
+    const col = wreck ? '#3a332c' : side ? '#a89466' : '#5e6a3e', dark = wreck ? '#1e1b18' : '#2c2a25', cs = Math.cos(ang), sn = Math.sin(ang);
+    // เงา (ทอดไปขวาล่าง)
+    const sp = [[4.2, 2], [4.6, 0], [4.2, -2], [-4.2, -2], [-4.2, 2]].map(([a, b]) => { const wx = x + a * cs - b * sn + SHX * 2.2, wy = y + a * sn + b * cs + SHY * 2.2; return pr(wx, wy, 0); });
+    c.save(); c.filter = 'blur(2px)'; poly(c, sp, 'rgba(0,0,0,0.38)'); c.restore();
+    const P = [];
+    const tr = [[-3.75, 0.48], [-3.45, 0.06], [3.4, 0.06], [3.82, 0.52], [3.62, 0.86], [-3.66, 0.86]];
+    P.push(exY(tr, -1.83, -1.18, dark), exY(tr, 1.18, 1.83, dark));
+    P.push(exY([[-3.7, 0.5], [3.5, 0.5], [3.85, 0.95], [-3.75, 0.95]], -1.18, 1.18, sh(col, 0.78)));
+    const sk = [[-3.5, 0.44], [3.35, 0.44], [3.8, 0.96], [-3.66, 0.96]];
+    P.push(exY(sk, 1.68, 1.86, col), exY(sk, -1.86, -1.68, col));
+    const deck = exY([[-3.96, 0.95], [3.96, 0.95], [2.35, 1.32], [-3.9, 1.32]], -1.83, 1.83, col); deck.bias = -0.3; P.push(deck);
+    const T = [];
+    T.push(exZ([[2.1, 0], [1.45, 1.08], [-1.5, 1.22], [-2.55, 0.98], [-2.55, -0.98], [-1.5, -1.22], [1.45, -1.08]], 1.32, 2.18, col, 0.9, -0.08));
+    T.push(exX([[-0.36, 1.52], [0.36, 1.52], [0.32, 2.02], [-0.32, 2.02]], 1.95, 2.4, sh(col, 0.88)));
+    T.push(exX(ring(0.1, 8, 0, 1.78, 0.39), 2.35, 6.2, sh(col, 0.9)));
+    T.push(exX(ring(0.155, 8, 0, 1.78, 0.39), 3.7, 4.35, sh(col, 0.85)));
+    T.push(exX(ring(0.125, 8, 0, 1.78, 0.39), 6.0, 6.25, sh(col, 0.8)));
+    T.push(exZ(ring(0.32, 8, -0.75, 0.55), 2.12, 2.42, sh(col, 0.95)));
+    T.push(exZ(ring(0.22, 8, -0.75, 0.55), 2.42, 2.5, sh(col, 1.05)));
+    T.push(exZ([[-0.25, -0.8], [0.35, -0.8], [0.35, -0.3], [-0.25, -0.3]], 2.1, 2.2, sh(col, 0.92)));
+    T.push(exZ([[0.85, 0.65], [1.35, 0.6], [1.35, 0.35], [0.85, 0.4]], 2.08, 2.38, sh(col, 0.85)));
+    T.push(exZ([[-2.9, 1.05], [-2.35, 1.05], [-2.35, -1.05], [-2.9, -1.05]], 1.45, 2.05, wreck ? '#2a2622' : '#4d4a3a'));
+    const tz = wreck ? 0.12 : 0, ta = ang + tAng;
+    const all = P.map((p) => Object.assign(xform(p, ang, x, y), { bias: p.bias }))
+      .concat(T.map((p) => xform(p, ta, x - 0.35 * cs, y - 0.35 * sn, tz)));
+    drawParts(c, all);
+    // ล้อ/ข้อต่อสายพานส่วนที่โผล่ใต้กระโปรงข้าง
+    for (const sd of [1.86, -1.86]) for (let k = 0; k < 14; k++) {
+      const a = -3.3 + k * 0.5, wx = x + a * cs - sd * sn, wy = y + a * sn + sd * cs;
+      const nside = [-sn * Math.sign(sd), cs * Math.sign(sd), 0]; if (dot(nside, V) <= 0) continue;
+      const p0 = pr(wx, wy, 0.1), p1 = pr(wx, wy, 0.38); c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+    }
+    if (!wreck) { // เครื่องหมายฝ่าย
+      const m = pr(x - 0.35 * cs - 1.6 * Math.cos(ta), y - 0.35 * sn - 1.6 * Math.sin(ta), 2.2);
+      c.fillStyle = side ? '#c04a3a' : '#4a8ac0'; c.beginPath(); c.ellipse(m[0], m[1], 2.4, 1.2, 0, 0, 7); c.fill();
+    } else { // รอยไหม้
+      c.save(); c.globalCompositeOperation = 'source-atop'; c.restore();
+      const m = pr(x, y, 2.2); c.fillStyle = 'rgba(15,12,10,0.5)'; c.beginPath(); c.ellipse(m[0], m[1], 16, 8, 0, 0, 7); c.fill();
+    }
+  }
+
+  // ---------------- ทหาร (ข้อต่อ 3 มิติ หันได้ทุกทิศ) ----------------
+  const POSE = {
+    stand: { fL: [0.06, 0.13, 0], fR: [-0.12, -0.13, 0], kL: [0.09, 0.12, 0.5], kR: [-0.07, -0.12, 0.5], hL: [0, 0.11, 0.95], hR: [0, -0.11, 0.95], sL: [0.05, 0.2, 1.45], sR: [0, -0.2, 1.45], hd: [0.07, 0, 1.67],
+      eF: [0.3, 0.14, 1.22], hF: [0.48, -0.04, 1.36], eR: [-0.06, -0.3, 1.2], hR2: [0.13, -0.15, 1.36], gA: [0.02, -0.15, 1.4], gB: [0.9, -0.04, 1.37] },
+    kneel: { fL: [0.34, 0.13, 0], fR: [-0.46, -0.12, 0.02], kL: [0.36, 0.12, 0.5], kR: [0.02, -0.12, 0.05], hL: [-0.1, 0.11, 0.52], hR: [-0.1, -0.11, 0.52], sL: [0.02, 0.2, 1.02], sR: [-0.03, -0.2, 1.02], hd: [0.06, 0, 1.25],
+      eF: [0.28, 0.16, 0.82], hF: [0.46, -0.03, 0.95], eR: [-0.08, -0.3, 0.8], hR2: [0.1, -0.15, 0.96], gA: [0, -0.15, 0.98], gB: [0.88, -0.04, 0.95] },
+    prone: { fL: [-1.28, 0.2, 0.05], fR: [-1.25, -0.16, 0.05], kL: [-0.82, 0.16, 0.08], kR: [-0.8, -0.13, 0.08], hL: [-0.42, 0.12, 0.13], hR: [-0.42, -0.12, 0.13], sL: [0.14, 0.22, 0.2], sR: [0.14, -0.22, 0.2], hd: [0.38, 0, 0.32],
+      eF: [0.42, 0.2, 0.08], hF: [0.6, 0.04, 0.15], eR: [0.2, -0.28, 0.08], hR2: [0.32, -0.1, 0.18], gA: [0.22, -0.1, 0.22], gB: [1.08, -0.02, 0.17] },
+    down: { fL: [-1.25, 0.3, 0.05], fR: [-1.2, -0.25, 0.05], kL: [-0.8, 0.2, 0.12], kR: [-0.78, -0.18, 0.06], hL: [-0.42, 0.12, 0.12], hR: [-0.42, -0.12, 0.12], sL: [0.14, 0.23, 0.14], sR: [0.14, -0.23, 0.14], hd: [0.38, 0, 0.14],
+      eF: [0.15, 0.5, 0.06], hF: [-0.1, 0.62, 0.05], eR: [0.2, -0.48, 0.06], hR2: [0.05, -0.62, 0.05] },
+    pull: { fL: [-0.1, 0.16, 0], fR: [0.12, -0.15, 0], kL: [0.12, 0.15, 0.42], kR: [0.3, -0.14, 0.45], hL: [-0.18, 0.11, 0.78], hR: [-0.18, -0.11, 0.78], sL: [0.18, 0.2, 1.22], sR: [0.18, -0.2, 1.22], hd: [0.36, 0, 1.38],
+      eF: [0.42, 0.24, 0.85], hF: [0.62, 0.16, 0.42], eR: [0.42, -0.24, 0.85], hR2: [0.62, -0.16, 0.42] },
+  };
+  const KIT = [
+    { uni: '#5d6b40', trou: '#4f5c36', vest: '#4a5233', helm: '#4e5a34', pack: '#55603c', band: '#5aa8e8' },
+    { uni: '#a5915f', trou: '#8f7d52', vest: '#7f6f48', helm: '#8d7a4c', pack: '#9a8758', band: '#e05040' },
+  ];
+  function soldier(c, x, y, fa, side, pose, role, extra) {
+    extra = extra || {};
+    const J = Object.assign({}, POSE[pose]), K = KIT[side], cs = Math.cos(fa), sn = Math.sin(fa);
+    if (role === 'at' && pose === 'kneel') { J.gA = [-0.55, -0.2, 1.05]; J.gB = [0.75, -0.2, 1.05]; J.hF = [0.3, -0.12, 0.98]; J.eF = [0.15, 0.05, 0.85]; J.hR2 = [-0.05, -0.18, 0.98]; }
+    const W = {}, z0 = extra.z || 0; for (const k in J) { const [f, s, z] = J[k]; W[k] = [x + f * cs - s * sn, y + f * sn + s * cs, z + z0]; }
+    const P = (k) => pr(W[k][0], W[k][1], W[k][2]);
+    const side3 = [-sn, cs, 0], litL = dot(side3, L) > 0; // ด้านซ้ายตัวหันรับแสงไหม
+    const lc = (base, leftSide) => sh(base, (leftSide === litL) ? 1.12 : 0.78);
+    const items = [];
+    const dep = (...ks) => ks.reduce((a, k) => a + W[k][0] + W[k][1], 0) / ks.length;
+    const limb = (a, b, cc, w, col, d) => items.push({ d: d !== undefined ? d : dep(a, b, cc || b), f: () => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); const A = P(a), B = P(b); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); if (cc) { const C = P(cc); c.lineTo(C[0], C[1]); } c.stroke(); } });
+    // เงา
+    const cx = (W.hL[0] + W.hR[0]) / 2, cy = (W.hL[1] + W.hR[1]) / 2, sp = pr(cx + SHX * 0.6, cy + SHY * 0.6, 0);
+    if (!extra.z) blob(c, sp[0], sp[1] + 1, pose === 'prone' || pose === 'down' ? 9 : 6, 3, 0.35, 1);
+    const boot = '#2a241d';
+    limb('hL', 'kL', 'fL', 3, lc(K.trou, true));
+    limb('hR', 'kR', 'fR', 3, lc(K.trou, false));
+    items.push({ d: dep('fL') + 0.01, f: () => { const A = P('fL'); c.fillStyle = boot; c.fillRect(A[0] - 1.5, A[1] - 1.5, 3, 2.2); } });
+    items.push({ d: dep('fR') + 0.01, f: () => { const A = P('fR'); c.fillStyle = boot; c.fillRect(A[0] - 1.5, A[1] - 1.5, 3, 2.2); } });
+    // ลำตัว + เสื้อเกราะ + เป้
+    const tD = dep('sL', 'sR', 'hL', 'hR');
+    const fwd = [cs, sn, 0], facing = dot(fwd, V) > 0;
+    const back = (k, b, dz) => { const [px, py, pz] = W[k]; return pr(px - cs * b, py - sn * b, pz + dz); };
+    const lying = pose === 'prone' || pose === 'down';
+    const packF = () => { if (lying) { const a = pr((W.sL[0] + W.hL[0]) / 2, (W.sL[1] + W.hL[1]) / 2, 0.32), b = pr((W.sR[0] + W.hR[0]) / 2, (W.sR[1] + W.hR[1]) / 2, 0.32); c.strokeStyle = K.pack; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); return; }
+      poly(c, [back('sL', 0.17, -0.08), back('sR', 0.17, -0.08), back('hR', 0.2, 0.18), back('hL', 0.2, 0.18)], sh(K.pack, 0.9), 'rgba(0,0,0,0.3)'); };
+    if (pose !== 'down') items.push({ d: tD + (facing ? -0.08 : 0.08), f: packF });
+    items.push({ d: tD, f: () => {
+      const q = [P('sL'), P('sR'), P('hR'), P('hL')], lit = dot(facing ? fwd : fwd.map((v) => -v), L);
+      poly(c, q, sh(K.uni, 0.95 + lit * 0.3), 'rgba(20,20,10,0.45)', 0.6);
+      const mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      poly(c, [mid(q[0], q[3], 0.12), mid(q[1], q[2], 0.12), mid(q[1], q[2], 0.75), mid(q[0], q[3], 0.75)], sh(K.vest, 0.95 + lit * 0.25));
+      c.strokeStyle = '#2a2a1e'; c.lineWidth = 0.9; c.beginPath(); const b0 = mid(q[3], q[0], 0.08), b1 = mid(q[2], q[1], 0.08); c.moveTo(b0[0], b0[1]); c.lineTo(b1[0], b1[1]); c.stroke();
+      c.fillStyle = K.band; const s0 = mid(q[0], q[3], 0.15); c.fillRect(s0[0] - 1, s0[1] - 0.5, 2, 1.4);
+      if (facing && !lying) { c.fillStyle = sh(K.vest, 0.7); for (const t of [0.3, 0.55]) { const p = mid(mid(q[0], q[3], 0.62), mid(q[1], q[2], 0.62), t); c.fillRect(p[0] - 0.8, p[1] - 0.8, 1.6, 1.8); } }
+    } });
+    // แขน
+    limb('sL', 'eF', 'hF', 2.4, lc(K.uni, true), dep('sL', 'eF', 'hF') + 0.02);
+    limb('sR', 'eR', 'hR2', 2.4, lc(K.uni, false), dep('sR', 'eR', 'hR2') + 0.02);
+    // ศีรษะ
+    items.push({ d: dep('hd') + 0.03, f: () => {
+      const H = P('hd'); c.fillStyle = '#b98a68'; c.beginPath(); c.arc(H[0], H[1], 2.1, 0, 7); c.fill();
+      const g = c.createRadialGradient(H[0] - 1.2, H[1] - 2.2, 0.3, H[0], H[1] - 1.2, 3.2); g.addColorStop(0, sh(K.helm, 1.35)); g.addColorStop(1, sh(K.helm, 0.7));
+      c.fillStyle = g; c.beginPath(); c.ellipse(H[0], H[1] - 1.1, 3, 2.6, 0, Math.PI, 0); c.fill();
+      c.fillStyle = sh(K.helm, 0.6); c.fillRect(H[0] - 3.1, H[1] - 1.2, 6.2, 1);
+    } });
+    // อาวุธ
+    if (W.gA) {
+      const gw = role === 'mg' ? 2 : role === 'at' ? 2.6 : 1.4, gcol = role === 'at' ? '#3d4430' : '#1d1e1b';
+      items.push({ d: dep('gA', 'gB') + 0.05, f: () => {
+        const A = P('gA'), B = P('gB'); c.strokeStyle = gcol; c.lineWidth = gw; c.lineCap = 'butt'; c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.stroke();
+        c.strokeStyle = 'rgba(200,200,180,0.35)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(A[0], A[1] - gw / 2); c.lineTo(B[0], B[1] - gw / 2); c.stroke();
+        if (role === 'mg' && lying) { const b = W.gB, p0 = pr(b[0] - cs * 0.12, b[1] - sn * 0.12, b[2]), p1 = pr(b[0] - cs * 0.1 - sn * 0.12, b[1] - sn * 0.1 + cs * 0.12, 0), p2 = pr(b[0] - cs * 0.1 + sn * 0.12, b[1] - sn * 0.1 - cs * 0.12, 0); c.strokeStyle = '#1d1e1b'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(p1[0], p1[1]); c.lineTo(p0[0], p0[1]); c.lineTo(p2[0], p2[1]); c.stroke(); }
+      } });
+      items.push({ d: dep('hF') + 0.06, f: () => { const A = P('hF'); c.fillStyle = '#b98a68'; c.fillRect(A[0] - 0.9, A[1] - 0.9, 1.8, 1.8); } });
+    } else if (pose === 'pull') { // ปืนสะพายหลัง
+      items.push({ d: tD + (facing ? -0.1 : 0.1), f: () => { const a = back('sL', 0.22, 0.1), b = back('hR', 0.22, -0.25); c.strokeStyle = '#1d1e1b'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } });
+    }
+    if (role === 'at' && pose !== 'kneel' && !lying) items.push({ d: tD + (facing ? -0.12 : 0.12), f: () => { const a = back('sR', 0.25, 0.35), b = back('hL', 0.25, -0.35); c.strokeStyle = '#3d4430'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } });
+    items.sort((a, b) => a.d - b.d); items.forEach((it) => it.f());
+    if (pose === 'down') { const H = P('hd'); c.fillStyle = 'rgba(120,20,15,0.55)'; c.beginPath(); c.ellipse(H[0] - 6, H[1] + 2, 4, 2, 0, 0, 7); c.fill(); }
+    if (extra.mark) { const H = P('hd'); c.fillStyle = '#e83a30'; c.fillRect(H[0] - 1, H[1] - 12, 2, 6); c.fillRect(H[0] - 3, H[1] - 10, 6, 2); }
+  }
+
+  // ---------------- ต้นไม้ ----------------
+  function tree(c, x, y, sz, seed, kind) {
+    const r = rng(seed), H = (kind === 'pine' ? 7 : 5.2) * sz;
+    const base = pr(x, y, 0);
+    const sp = pr(x + SHX * H * 0.55, y + SHY * H * 0.55, 0); blob(c, sp[0], sp[1], 20 * sz, 9 * sz, 0.32, 2.5);
+    if (kind === 'bush') {
+      const bl = []; for (let k = 0; k < 26; k++) { const a = r() * 6.28, rr = Math.sqrt(r()) * 1.1 * sz, z = 0.3 + r() * 0.8 * sz; const n = nrm([Math.cos(a) * rr, Math.sin(a) * rr, z - 0.3]); bl.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr, z, n, s: (2 + r() * 2.2) * sz }); }
+      bl.sort((a, b) => a.x + a.y + a.z * 0.3 - (b.x + b.y + b.z * 0.3));
+      for (const b of bl) { const l = Math.max(0, dot(b.n, L)), p = pr(b.x, b.y, b.z); c.fillStyle = `rgb(${mixc([38, 58, 26], [118, 150, 70], l * 0.9 + r() * 0.1).map(Math.round)})`; c.beginPath(); c.arc(p[0], p[1], b.s, 0, 7); c.fill(); }
+      return;
+    }
+    const top = pr(x, y, H * (kind === 'pine' ? 0.25 : 0.55));
+    const g = c.createLinearGradient(base[0] - 2, 0, base[0] + 2, 0); g.addColorStop(0, '#7a6048'); g.addColorStop(1, '#3e2f22');
+    c.strokeStyle = g; c.lineWidth = 2.6 * sz; c.lineCap = 'round'; c.beginPath(); c.moveTo(base[0], base[1]); c.lineTo(top[0], top[1]); c.stroke();
+    if (kind === 'pine') {
+      for (let t = 0; t < 7; t++) { // ชั้นกิ่งสน
+        const z = H * (0.18 + t * 0.11), rad = (1.6 - t * 0.2) * sz, n = 14;
+        const ptsTop = pr(x, y, z + 1.6 * sz);
+        for (let k = 0; k < n; k++) {
+          const a0 = (k / n) * 6.283, a1 = ((k + 1) / n) * 6.283, am = (a0 + a1) / 2, nn = nrm([Math.cos(am), Math.sin(am), 0.9]), l = Math.max(0, dot(nn, L));
+          if (dot(nn, V) < -0.2) continue;
+          const p0 = pr(x + Math.cos(a0) * rad, y + Math.sin(a0) * rad, z), p1 = pr(x + Math.cos(a1) * rad, y + Math.sin(a1) * rad, z);
+          poly(c, [ptsTop, p0, p1], `rgb(${mixc([22, 44, 26], [92, 132, 70], Math.min(1, l * 1.15 + (hash2(k, t, seed) - 0.5) * 0.3)).map(Math.round)})`, 'rgba(10,25,10,0.35)', 0.5);
+        }
+      }
+      return;
+    }
+    const bl = [], cz = H * 0.78, rx = 2.3 * sz, rz = 1.7 * sz;
+    { const p = pr(x, y, cz); c.fillStyle = 'rgb(28,44,20)'; c.beginPath(); c.ellipse(p[0], p[1], rx * 13, rz * 15, 0, 0, 7); c.fill(); }
+    for (let k = 0; k < 110; k++) { let ux, uy, uz; do { ux = r() * 2 - 1; uy = r() * 2 - 1; uz = r() * 2 - 1; } while (ux * ux + uy * uy + uz * uz > 1); const n = nrm([ux, uy, uz * 1.2]); bl.push({ x: x + ux * rx * 0.9, y: y + uy * rx * 0.9, z: cz + uz * rz, n, s: (3.6 + r() * 3) * sz }); }
+    bl.sort((a, b) => dot([a.x, a.y, a.z], V) - dot([b.x, b.y, b.z], V));
+    for (const b of bl) { const l = Math.max(0, dot(b.n, L)) * 0.85 + (r() - 0.5) * 0.15, p = pr(b.x, b.y, b.z); c.fillStyle = `rgb(${mixc([30, 52, 22], [126, 160, 72], Math.max(0, Math.min(1, l))).map(Math.round)})`; c.beginPath(); c.arc(p[0], p[1], b.s, 0, 7); c.fill(); }
+    for (let k = 0; k < 14; k++) { const b = bl[bl.length - 1 - ((r() * 25) | 0)], p = pr(b.x, b.y, b.z); c.fillStyle = 'rgba(190,215,120,0.55)'; c.fillRect(p[0] - 2 + r() * 2, p[1] - 2 + r() * 2, 1.2, 1.2); }
+  }
+
+  // ---------------- กระสอบทราย ----------------
+  function sandbags(c, x0, y0, x1, y1, rows, seed) {
+    const r = rng(seed), len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / 0.62)), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+    const a = pr(x0 + SHX * 0.8, y0 + SHY * 0.8, 0), b = pr(x1 + SHX * 0.8, y1 + SHY * 0.8, 0);
+    c.save(); c.filter = 'blur(1.5px)'; c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0], a[1] + 2); c.lineTo(b[0], b[1] + 2); c.stroke(); c.restore();
+    const ang = Math.atan2((ux - uy) * 8, (ux - uy) * 16 * 0 + (ux - uy) * 16) ; // มุมบนจอ
+    const scr = [(ux - uy) * 16, (ux + uy) * 8], sa = Math.atan2(scr[1], scr[0]);
+    for (let row = 0; row < rows; row++) for (let k = 0; k <= n; k++) {
+      const t = (k + (row % 2) * 0.5) / n; if (t > 1.001) continue;
+      const p = pr(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0.13 + row * 0.24);
+      const base = mixc([168, 146, 104], [140, 120, 84], r());
+      const g = c.createRadialGradient(p[0] - 2, p[1] - 2.2, 0.5, p[0], p[1], 7);
+      g.addColorStop(0, `rgb(${mixc(base, [235, 220, 180], 0.45).map(Math.round)})`); g.addColorStop(0.6, `rgb(${base.map(Math.round)})`); g.addColorStop(1, `rgb(${mixc(base, [40, 32, 20], 0.55).map(Math.round)})`);
+      c.fillStyle = g; c.beginPath(); c.ellipse(p[0], p[1], 5.6, 3.3, sa, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(50,40,25,0.55)'; c.lineWidth = 0.6; c.stroke();
+      c.strokeStyle = 'rgba(70,55,35,0.4)'; c.beginPath(); c.ellipse(p[0], p[1], 3.6, 2, sa, 3.6, 5.8); c.stroke();
+    }
+  }
+
+  // ---------------- กำแพงหิน ----------------
+  function stoneWall(c, x0, y0, x1, y1, h, seed, broken) {
+    const r = rng(seed), len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len, t = 0.45, nx = -uy * t / 2, ny = ux * t / 2;
+    const a = pr(x0 + SHX * h, y0 + SHY * h, 0), b = pr(x1 + SHX * h, y1 + SHY * h, 0);
+    c.save(); c.filter = 'blur(2px)'; poly(c, [pr(x0, y0, 0), pr(x1, y1, 0), b, a], 'rgba(0,0,0,0.3)'); c.restore();
+    const segs = Math.ceil(len / 0.5);
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs, t1 = (s + 1) / segs, hh = broken ? h * (0.35 + 0.6 * vn(s * 0.7, 1, seed)) : h;
+      const ax = x0 + (x1 - x0) * t0, ay = y0 + (y1 - y0) * t0, bx = x0 + (x1 - x0) * t1, by = y0 + (y1 - y0) * t1;
+      const part = prism([[ax - nx, ay - ny, 0], [bx - nx, by - ny, 0], [bx + nx, by + ny, 0], [ax + nx, ay + ny, 0]], [[ax - nx, ay - ny, hh], [bx - nx, by - ny, hh], [bx + nx, by + ny, hh], [ax + nx, ay + ny, hh]], mixc([132, 126, 112], [104, 98, 88], r()).map(Math.round));
+      drawParts(c, [part], { noEdge: true });
+      // ก้อนหินบนหน้าที่หันหากล้อง
+      const fn = [-uy, ux, 0], sgn = dot(fn, V) > 0 ? 1 : -1, fx = nx * sgn, fy = ny * sgn;
+      for (let z = 0.05; z < hh - 0.1; z += 0.28) {
+        const p0 = pr(ax + fx, ay + fy, z), p1 = pr(bx + fx, by + fy, z);
+        c.strokeStyle = 'rgba(40,36,30,0.55)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+        const off = (z * 7) % 1 > 0.5 ? 0.5 : 0; const pm = pr(ax + (bx - ax) * off + fx, ay + (by - ay) * off + fy, z), pm2 = pr(ax + (bx - ax) * off + fx, ay + (by - ay) * off + fy, z + 0.28);
+        c.beginPath(); c.moveTo(pm[0], pm[1]); c.lineTo(pm2[0], pm2[1]); c.stroke();
+        c.strokeStyle = 'rgba(220,214,195,0.25)'; c.beginPath(); c.moveTo(p0[0], p0[1] - 1); c.lineTo(p1[0], p1[1] - 1); c.stroke();
+      }
+    }
+  }
+
+  // ---------------- ก้อนหิน (เหลี่ยมมุมรับแสง) ----------------
+  function rock(c, x, y, s, seed) {
+    const r = rng(seed), n = 9, ring2 = [], ring1 = [];
+    for (let k = 0; k < n; k++) { const a = (k / n) * 6.283, rr = (0.8 + r() * 0.35) * s; ring1.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.8, 0]); const r2 = rr * (0.55 + r() * 0.2); ring2.push([x + Math.cos(a + 0.3) * r2, y + Math.sin(a + 0.3) * r2 * 0.8, (0.45 + r() * 0.3) * s]); }
+    const apex = [x - 0.1 * s, y - 0.1 * s, (0.95 + r() * 0.2) * s];
+    const sp = pr(x + SHX * s, y + SHY * s, 0); blob(c, sp[0], sp[1], 16 * s, 7 * s, 0.35, 2);
+    const faces = [];
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; faces.push([ring1[k], ring1[j], ring2[j], ring2[k]]); faces.push([ring2[k], ring2[j], apex]); }
+    const col = [128, 122, 110], ce = [x, y, 0.4 * s];
+    const vis = faces.map((f) => { const a = f[0], b = f[1], cc = f[2]; let nn = nrm([(b[1] - a[1]) * (cc[2] - a[2]) - (b[2] - a[2]) * (cc[1] - a[1]), (b[2] - a[2]) * (cc[0] - a[0]) - (b[0] - a[0]) * (cc[2] - a[2]), (b[0] - a[0]) * (cc[1] - a[1]) - (b[1] - a[1]) * (cc[0] - a[0])]); const fc = f.reduce((acc, v) => [acc[0] + v[0] / f.length, acc[1] + v[1] / f.length, acc[2] + v[2] / f.length], [0, 0, 0]); if (dot(nn, [fc[0] - ce[0], fc[1] - ce[1], fc[2] - ce[2]]) < 0) nn = nn.map((v) => -v); return { f, nn, d: dot(fc, V) }; }).filter((o) => dot(o.nn, V) > 0).sort((a, b) => a.d - b.d);
+    for (const o of vis) { const l = Math.max(0, dot(o.nn, L)); poly(c, o.f.map((v) => pr(v[0], v[1], v[2])), sh(col, 0.5 + 0.75 * l), sh(col, 0.4 + 0.4 * l), 0.5); }
+  }
+
+  // ---------------- บ้าน ----------------
+  const HOUSES = [
+    { wall: '#cbbba0', roof: '#94503a', trim: '#6d5a44' },
+    { wall: '#b9ab94', roof: '#5f5a52', trim: '#4f4438' },
+    { wall: '#d6c9b0', roof: '#7a4a34', trim: '#5e4a36' },
+  ];
+  function house(c, x, y, w, d, kind, seed, dmg) {
+    const K = HOUSES[kind], r = rng(seed), Hw = 3.1, Hr = 1.9, ov = 0.4;
+    const sp = [pr(x + w, y, 0), pr(x + w + SHX * 5, y + SHY * 5, 0), pr(x + w + SHX * 5, y + d + SHY * 5, 0), pr(x + SHX * 5, y + d + SHY * 5, 0), pr(x, y + d, 0)];
+    c.save(); c.filter = 'blur(2.5px)'; poly(c, [pr(x, y, 0)].concat(sp), 'rgba(0,0,0,0.35)'); c.restore();
+    // ผนังสองด้านที่เห็น: +y (ซ้ายล่าง) และ +x (ขวาล่าง)
+    const faceY = [pr(x, y + d, 0), pr(x + w, y + d, 0), pr(x + w, y + d, Hw), pr(x, y + d, Hw)];
+    const faceX = [pr(x + w, y, 0), pr(x + w, y + d, 0), pr(x + w, y + d, Hw), pr(x + w, y, Hw)];
+    const litY = Math.max(0, dot([0, 1, 0], L)), litX = Math.max(0, dot([1, 0, 0], L));
+    const wallFace = (f, k, len, along) => {
+      poly(c, f, sh(K.wall, 0.62 + 0.5 * k));
+      c.save(); c.beginPath(); f.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.clip();
+      for (let i = 0; i < 18; i++) { const t = r() * len, z = r() * Hw, p = along(t, z); c.fillStyle = `rgba(${r() < 0.5 ? '60,50,40' : '255,250,235'},${0.04 + r() * 0.06})`; c.beginPath(); c.ellipse(p[0], p[1], 2 + r() * 6, 1 + r() * 4, 0, 0, 7); c.fill(); }
+      for (let i = 0; i < 6; i++) { const t = r() * len, p0 = along(t, Hw), p1 = along(t, Hw - 0.8 - r() * 1.2); c.strokeStyle = 'rgba(60,50,40,0.1)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke(); }
+      const g0 = along(0, 0), g1 = along(0, 0.6); const gr = c.createLinearGradient(g0[0], g0[1], g1[0], g1[1]); gr.addColorStop(0, 'rgba(50,40,28,0.45)'); gr.addColorStop(1, 'rgba(50,40,28,0)'); c.fillStyle = gr; c.fill();
+      const e0 = along(0, Hw), e1 = along(0, Hw - 0.5); const ge = c.createLinearGradient(e0[0], e0[1], e1[0], e1[1]); ge.addColorStop(0, 'rgba(0,0,0,0.45)'); ge.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = ge; c.fillRect(-1e4, -1e4, 2e4, 2e4);
+      c.restore();
+    };
+    const alongY = (t, z) => pr(x + t, y + d, z), alongX = (t, z) => pr(x + w, y + t, z);
+    wallFace(faceY, litY, w, alongY); wallFace(faceX, litX, d, alongX);
+    const win = (along, t, k, door) => {
+      const z0 = door ? 0 : 1.0, z1 = door ? 2.1 : 2.15, hw = door ? 0.5 : 0.45;
+      const q = [along(t - hw, z0), along(t + hw, z0), along(t + hw, z1), along(t - hw, z1)];
+      poly(c, [along(t - hw - 0.08, z0 - 0.08), along(t + hw + 0.08, z0 - 0.08), along(t + hw + 0.08, z1 + 0.08), along(t - hw - 0.08, z1 + 0.08)], sh(K.trim, 0.8 + k * 0.3));
+      if (door) { poly(c, q, sh('#5a3e2a', 0.8 + k * 0.3)); c.fillStyle = '#c9a050'; const p = along(t + 0.3, 1.0); c.fillRect(p[0], p[1], 1, 1); return; }
+      const g = c.createLinearGradient(q[3][0], q[3][1], q[1][0], q[1][1]); g.addColorStop(0, '#5d7387'); g.addColorStop(0.45, '#26323d'); g.addColorStop(1, '#141b22'); poly(c, q, g);
+      const m0 = along(t, z0), m1 = along(t, z1); c.strokeStyle = sh(K.trim, 0.9); c.lineWidth = 0.8; c.beginPath(); c.moveTo(m0[0], m0[1]); c.lineTo(m1[0], m1[1]); c.stroke();
+      for (const s of [-1, 1]) poly(c, [along(t + s * (hw + 0.1), z0), along(t + s * (hw + 0.5), z0), along(t + s * (hw + 0.5), z1), along(t + s * (hw + 0.1), z1)], sh('#566a48', 0.75 + k * 0.35), 'rgba(0,0,0,0.3)');
+    };
+    for (let t = 1.2; t < w - 0.6; t += 2.2) win(alongY, t, litY, Math.abs(t - 3.4) < 0.1 && w > 5);
+    for (let t = 1.2; t < d - 0.6; t += 2.2) win(alongX, t, litX, false);
+    if (dmg >= 1) { const p = alongY(w * 0.62, 1.4); c.fillStyle = '#2a221a'; poly(c, [[p[0] - 8, p[1] + 4], [p[0] - 3, p[1] - 8], [p[0] + 6, p[1] - 6], [p[0] + 9, p[1] + 5], [p[0], p[1] + 8]], '#1d1712'); for (let k = 0; k < 8; k++) { c.fillStyle = 'rgba(120,105,85,0.8)'; c.fillRect(p[0] - 10 + r() * 20, p[1] + 8 + r() * 6, 2, 1.5); } }
+    // หลังคาจั่ว (สันขนานแกน x) มีชายคายื่น
+    const zr = Hw, zt = Hw + Hr, ym = y + d / 2;
+    const R1 = [[x - ov, y - ov, zr], [x + w + ov, y - ov, zr], [x + w + ov, ym, zt], [x - ov, ym, zt]];
+    const R2 = [[x - ov, y + d + ov, zr], [x + w + ov, y + d + ov, zr], [x + w + ov, ym, zt], [x - ov, ym, zt]];
+    const gable = [pr(x + w, y, zr), pr(x + w, y + d, zr), pr(x + w, ym, zt)];
+    poly(c, gable, sh(K.wall, 0.55 + 0.5 * litX));
+    const nR1 = nrm([0, -Hr, d / 2 + ov]), nR2 = nrm([0, Hr, d / 2 + ov]);
+    const roofPlane = (R, n, broken) => {
+      const k = 0.5 + 0.7 * Math.max(0, dot(n, L)), q = R.map((v) => pr(v[0], v[1], v[2]));
+      poly(c, q, sh(K.roof, k));
+      c.save(); c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.clip();
+      for (let t = 0.08; t < 1; t += 0.11) { // แถวกระเบื้อง
+        const a = [R[0][0], R[0][1] + (R[3][1] - R[0][1]) * t, R[0][2] + (R[3][2] - R[0][2]) * t], b = [R[1][0], R[1][1] + (R[2][1] - R[1][1]) * t, R[1][2] + (R[2][2] - R[1][2]) * t];
+        const p0 = pr(...a), p1 = pr(...b); c.strokeStyle = sh(K.roof, k * 0.62); c.lineWidth = 0.9; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+        c.strokeStyle = sh(K.roof, Math.min(1.4, k * 1.25)); c.lineWidth = 0.5; c.beginPath(); c.moveTo(p0[0], p0[1] - 1); c.lineTo(p1[0], p1[1] - 1); c.stroke();
+        for (let s = 0; s < w + 2 * ov; s += 0.32) { const tt = s / (w + 2 * ov) + (Math.round(t * 9) % 2) * 0.016, pa = [a[0] + (b[0] - a[0]) * tt, a[1], a[2]], pt = pr(...pa), pu = pr(pa[0], pa[1] + (R[3][1] - R[0][1]) * 0.11, pa[2] + (R[3][2] - R[0][2]) * 0.11); c.strokeStyle = sh(K.roof, k * 0.75); c.lineWidth = 0.4; c.beginPath(); c.moveTo(pt[0], pt[1]); c.lineTo(pu[0], pu[1]); c.stroke(); }
+      }
+      for (let i = 0; i < 10; i++) { const p = pr(R[0][0] + r() * (w + ov * 2), R[0][1] + (R[3][1] - R[0][1]) * r(), 0) ; }
+      if (broken) { // หลังคาทะลุ เห็นจันทัน
+        const cxw = x + w * 0.4, hole = [[cxw - 1.2, 0.25], [cxw + 0.4, 0.15], [cxw + 1.3, 0.55], [cxw + 0.2, 0.8], [cxw - 1, 0.7]].map(([hx, t]) => pr(hx, R[0][1] + (R[3][1] - R[0][1]) * t, R[0][2] + (R[3][2] - R[0][2]) * t));
+        poly(c, hole, '#1b1611');
+        c.save(); c.beginPath(); hole.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.clip();
+        for (let hx = cxw - 1.4; hx < cxw + 1.6; hx += 0.45) { const p0 = pr(hx, R[0][1], R[0][2]), p1 = pr(hx, R[3][1], R[3][2]); c.strokeStyle = '#6b5038'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke(); }
+        c.restore();
+      }
+      c.restore();
+      c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 0.6; poly(c, q, null, 'rgba(30,20,15,0.5)', 0.6);
+    };
+    roofPlane(R1, nR1, false); roofPlane(R2, nR2, dmg >= 2);
+    const rp0 = pr(x - ov, ym, zt), rp1 = pr(x + w + ov, ym, zt); c.strokeStyle = sh(K.roof, 0.55); c.lineWidth = 1.6; c.beginPath(); c.moveTo(rp0[0], rp0[1]); c.lineTo(rp1[0], rp1[1]); c.stroke();
+    // ปล่องไฟ
+    drawParts(c, [exZ([[x + w * 0.72, ym - 0.75], [x + w * 0.72 + 0.6, ym - 0.75], [x + w * 0.72 + 0.6, ym - 0.2], [x + w * 0.72, ym - 0.2]], zt - 0.6, zt + 0.7, '#8a6e58')]);
+  }
+
+  function rubble(c, x, y, w, d, seed) {
+    const r = rng(seed);
+    const sp = pr(x + w / 2 + SHX, y + d / 2 + SHY, 0); blob(c, sp[0], sp[1], w * 9, d * 5, 0.3, 3);
+    stoneWallCorner(c, x, y, r);
+    const pieces = [];
+    for (let k = 0; k < 55; k++) { const px = x + r() * w, py = y + r() * d, cx = x + w / 2, cy = y + d / 2, hz = Math.max(0, 1.1 - Math.hypot((px - cx) / w, (py - cy) / d) * 2) * 1.2; pieces.push([px, py, hz * r()]); }
+    pieces.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    for (const [px, py, pz] of pieces) { const p = pr(px, py, pz), s = 1.5 + r() * 3, col = r() < 0.6 ? [190, 176, 150] : r() < 0.5 ? [148, 80, 58] : [110, 100, 88]; poly(c, [[p[0] - s, p[1]], [p[0] - s * 0.3, p[1] - s * 0.9], [p[0] + s * 0.8, p[1] - s * 0.5], [p[0] + s, p[1] + s * 0.3]], `rgb(${col.map(Math.round)})`, 'rgba(30,25,20,0.5)', 0.5); c.fillStyle = 'rgba(255,250,230,0.25)'; c.fillRect(p[0] - s * 0.5, p[1] - s * 0.7, s * 0.6, 0.8); }
+    for (let k = 0; k < 4; k++) { const a = pr(x + r() * w, y + r() * d, 0.4 + r() * 0.5), b = [a[0] + 8 + r() * 8, a[1] - 3 + r() * 6]; c.strokeStyle = '#5e4630'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+  }
+  function stoneWallCorner(c, x, y, r) {
+    drawParts(c, [exZ([[x, y], [x + 2.4, y], [x + 2.4, y + 0.3], [x, y + 0.3]], 0, 2.2, '#c0b29a'), exZ([[x, y], [x + 0.3, y], [x + 0.3, y + 1.6], [x, y + 1.6]], 0, 1.5, '#c0b29a')]);
+  }
+
+  // ---------------- ร่องรอยบนพื้น ----------------
+  function crater(c, x, y, rad, seed) {
+    const r = rng(seed), p = pr(x, y, 0), rx = rad * 16 * 1.4, ry = rad * 8 * 1.4;
+    c.save(); c.translate(p[0], p[1]); c.scale(1, 0.5);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx * 1.35); g.addColorStop(0, 'rgba(70,58,44,0.95)'); g.addColorStop(0.55, 'rgba(110,92,68,0.75)'); g.addColorStop(0.75, 'rgba(150,130,98,0.55)'); g.addColorStop(1, 'rgba(140,120,90,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx * 1.35, 0, 7); c.fill();
+    const gi = c.createRadialGradient(-rx * 0.15, -rx * 0.15, rx * 0.1, 0, 0, rx * 0.7); gi.addColorStop(0, 'rgba(22,17,12,0.85)'); gi.addColorStop(0.7, 'rgba(50,40,28,0.7)'); gi.addColorStop(1, 'rgba(90,74,54,0)'); c.fillStyle = gi; c.beginPath(); c.arc(0, 0, rx * 0.72, 0, 7); c.fill();
+    for (let k = 0; k < 40; k++) { const a = (k / 40) * 6.283, rr2 = rx * (0.62 + r() * 0.28), lit = Math.cos(a - 0.8); c.fillStyle = lit > 0.3 ? `rgba(196,174,134,${0.25 + lit * 0.4})` : `rgba(40,30,22,${0.2 - lit * 0.25})`; c.beginPath(); c.arc(Math.cos(a) * rr2, Math.sin(a) * rr2, 1.5 + r() * 2.5, 0, 7); c.fill(); }
+    for (let k = 0; k < 30; k++) { const a = r() * 6.283, rr2 = rx * (0.85 + r() * 0.35), lit = -Math.cos(a - 0.8); c.fillStyle = `rgba(${lit > 0 ? '186,164,124' : '90,74,54'},${0.35 + r() * 0.3})`; c.beginPath(); c.arc(Math.cos(a) * rr2, Math.sin(a) * rr2, 1.5 + r() * 3, 0, 7); c.fill(); }
+    c.restore();
+    for (let k = 0; k < 22; k++) { const a = r() * 6.28, d = rad * (1.0 + r() * 1.3), q = pr(x + Math.cos(a) * d, y + Math.sin(a) * d, 0); c.fillStyle = r() < 0.5 ? 'rgba(80,64,46,0.85)' : 'rgba(150,130,96,0.85)'; c.fillRect(q[0], q[1], 1 + r() * 1.5, 1 + r()); }
+  }
+  function trench(c, x0, x1, y, seed, noFront) {
+    const r = rng(seed), w = 1.1;
+    // ดินพูนสองข้าง
+    for (const [yy, col] of [[y - w / 2 - 0.55, [138, 116, 84]], [y + w / 2 + 0.55, [146, 124, 90]]]) for (let x = x0 - 0.3; x <= x1 + 0.3; x += 0.25) { const p = pr(x, yy, 0.12 + r() * 0.08); const g = c.createRadialGradient(p[0] - 2, p[1] - 2, 0, p[0], p[1], 7); g.addColorStop(0, `rgb(${mixc(col, [210, 190, 150], 0.4).map(Math.round)})`); g.addColorStop(1, `rgba(${col.join(',')},0)`); c.fillStyle = g; c.beginPath(); c.ellipse(p[0], p[1], 7, 3.5, 0, 0, 7); c.fill(); }
+    const A = [pr(x0, y - w / 2, 0), pr(x1, y - w / 2, 0), pr(x1, y + w / 2, 0), pr(x0, y + w / 2, 0)];
+    poly(c, A, '#2b2219');
+    // ผนังไกล (หันหากล้อง) เป็นดิน + แผ่นไม้กันดินพัง
+    const D = 1.0, far = [pr(x0, y - w / 2, 0), pr(x1, y - w / 2, 0), pr(x1, y - w / 2 + 0.25, -D * 0.55), pr(x0, y - w / 2 + 0.25, -D * 0.55)];
+    poly(c, far, '#5d4a35');
+    for (let x = x0 + 0.2; x < x1; x += 0.45) { const p0 = pr(x, y - w / 2, 0), p1 = pr(x, y - w / 2 + 0.25, -D * 0.55); c.strokeStyle = 'rgba(120,95,65,0.9)'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke(); c.strokeStyle = 'rgba(40,30,20,0.6)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(p0[0] + 1.2, p0[1]); c.lineTo(p1[0] + 1.2, p1[1]); c.stroke(); }
+    poly(c, [pr(x0, y - w / 2 + 0.25, -D * 0.55), pr(x1, y - w / 2 + 0.25, -D * 0.55), pr(x1, y + w / 2, -D * 0.1), pr(x0, y + w / 2, -D * 0.1)], '#3d3024');
+    for (let x = x0 + 0.1; x < x1; x += 0.5) { const p = pr(x, y, -0.2); c.fillStyle = '#6b5a44'; c.fillRect(p[0], p[1], 5, 1.2); } // ไม้พื้น
+    if (!noFront) sandbags(c, x0, y + w / 2 + 0.35, x1, y + w / 2 + 0.35, 2, seed + 3);
+  }
+  function flag(c, x, y, own, letter, t) {
+    const b = pr(x, y, 0), top = pr(x, y, 4.2), col = own === 0 ? '#4a8ac0' : own === 1 ? '#c04a3a' : '#d8d8d0';
+    blob(c, b[0] + 6, b[1] + 1, 8, 2, 0.3, 1);
+    c.strokeStyle = '#ccc8bd'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(top[0], top[1]); c.stroke();
+    c.strokeStyle = '#6d6a62'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(b[0] + 0.7, b[1]); c.lineTo(top[0] + 0.7, top[1]); c.stroke();
+    const w = Math.sin(t || 0) * 1.5; poly(c, [[top[0], top[1]], [top[0] + 9, top[1] + 1 + w], [top[0] + 18, top[1] + 2], [top[0] + 18, top[1] + 11], [top[0] + 9, top[1] + 10 + w], [top[0], top[1] + 10]], col, 'rgba(0,0,0,0.4)');
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(top[0] + 1, top[1] + 1, 7, 3);
+    c.fillStyle = own === -1 ? '#333' : '#fff'; c.font = 'bold 8px system-ui'; c.fillText(letter, top[0] + 6, top[1] + 9);
+  }
+
+  // ---------------- พื้นดิน (คำนวณทีละพิกเซล + เงาเนิน) ----------------
+  const roadY = (x) => x * 0.42 + 4 + Math.sin(x * 0.13) * 3.2;
+  function ground(c, seed, road) {
+    const W = c.canvas.width, H = c.canvas.height, im = c.createImageData(W, H), d = im.data;
+    const hf = (x, y) => fbm(x * 0.035, y * 0.035, seed) * 5 + fbm(x * 0.12, y * 0.12, seed + 9) * 0.6;
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+      const a = (px - OX) / 16, b = (py - OY) / 8, x = (a + b) / 2, y = (b - a) / 2;
+      const h = hf(x, y), hx = hf(x + 0.5, y) - h, hy = hf(x, y + 0.5) - h, n = nrm([-hx * 2, -hy * 2, 0.5]);
+      const lum = 0.78 + 0.55 * (dot(n, L) - 0.62);
+      const t1 = fbm(x * 0.09, y * 0.09, seed + 20), t2 = fbm(x * 0.3, y * 0.3, seed + 21);
+      let col = mixc([84, 110, 52], [126, 144, 76], Math.min(1, Math.max(0, (t1 - 0.3) * 2.2)));
+      col = mixc(col, [148, 140, 92], Math.max(0, (t2 - 0.6) * 1.8));
+      const dn = fbm(x * 0.06 + 40, y * 0.06, seed + 30); if (dn > 0.56) col = mixc(col, [128, 106, 78], Math.min(1, (dn - 0.56) * 6) * 0.85);
+      if (road) {
+        const ry = roadY(x), dd = Math.abs(y - ry) / Math.sqrt(1 + 0.42 * 0.42) + (vn(x * 0.8, y * 0.8, seed + 40) - 0.5) * 0.5;
+        if (dd < 3.4) { let rc = [146, 128, 98]; const rut = Math.abs(dd - 0.95); if (rut < 0.28) rc = mixc(rc, [104, 88, 66], 1 - rut / 0.28); if (dd < 0.35) rc = mixc(rc, [124, 140, 80], 0.35); col = mixc(col, rc, dd < 2.6 ? 1 : 1 - (dd - 2.6) / 0.8); }
+      }
+      const g = (hash2(px, py, seed) - 0.5) * 22, fleck = hash2(px * 3, py * 7, seed + 1);
+      let k = lum; if (fleck > 0.985) k *= 0.72; else if (fleck < 0.012) k *= 1.2;
+      const i = (py * W + px) * 4; d[i] = col[0] * k + g; d[i + 1] = col[1] * k + g; d[i + 2] = col[2] * k + g; d[i + 3] = 255;
+    }
+    c.putImageData(im, 0, 0);
+    // กอหญ้า
+    const r = rng(seed + 5);
+    for (let k = 0; k < W * H / 90; k++) { const px = r() * W, py = r() * H; c.strokeStyle = r() < 0.5 ? 'rgba(40,62,22,0.6)' : 'rgba(170,185,110,0.45)'; c.lineWidth = 1; c.beginPath(); c.moveTo(px, py); c.lineTo(px + r() * 2 - 1, py - 1.5 - r() * 2.5); c.stroke(); }
+  }
+
+  // ---------------- ฉากตัวอย่าง ----------------
+  function scene() {
+    const cv = document.getElementById('scene'), W = 640, H = 380; cv.width = W; cv.height = H;
+    const c = cv.getContext('2d'); OX = 345; OY = -178;
+    ground(c, 11, true);
+    const items = [];
+    const at = (x, y, f) => items.push({ d: x + y, f });
+    crater(c, 25, 23, 1.3, 3); crater(c, 34, 19, 1.0, 4); crater(c, 20, 30.5, 0.8, 5);
+    trench(c, 17, 24, 36.2, 7, true);
+    for (const [x, y, s, k] of [[4, 22, 1, 'oak'], [7, 19, 1.1, 'oak'], [3, 27, 0.9, 'oak'], [9, 15, 0.8, 'pine'], [12, 13, 0.9, 'pine'], [44, 22, 1, 'oak'], [46, 27, 0.9, 'oak'], [42, 30, 1.2, 'oak'], [33, 40, 0.7, 'bush'], [8, 31, 0.8, 'bush'], [38, 12, 0.9, 'pine']]) at(x, y, () => tree(c, x, y, s, x * 7 + y, k));
+    at(13 + 7, 22 + 5, () => house(c, 13, 22, 7, 5, 0, 3, 0));
+    at(30 + 6, 28 + 4.5, () => house(c, 30, 28, 6, 4.5, 2, 5, 2));
+    at(40, 37, () => rubble(c, 38, 35, 4, 3.5, 9));
+    at(27.5, 35.5, () => stoneWall(c, 25, 35.4, 30, 35.4, 1.2, 4, false));
+    at(19, 31.3, () => sandbags(c, 16.5, 31.3, 22.5, 31.3, 3, 1));
+    at(15, 40, () => rock(c, 13, 41, 1.0, 8));
+    const roadA = Math.atan2(0.42, 1);
+    at(26 + 0.5, roadY(26) + 0.3, () => tank(c, 26, roadY(26), roadA + Math.PI, -0.5, 0, false));
+    at(45 + 0.5, roadY(45) - 2.5, () => tank(c, 45, roadY(45) - 2.6, roadA + 2.8, 0.25, 1, true));
+    // ทหารฝ่ายเรา หลังกระสอบทราย/ในสนามเพลาะ หันไปทาง -y
+    const up = -Math.PI / 2 - 0.15;
+    for (const [x, y, p, r] of [[17.5, 32.4, 'kneel', 'rifle'], [19.2, 32.5, 'kneel', 'rifle'], [21, 32.3, 'prone', 'mg'], [22.8, 32.6, 'kneel', 'at'], [26.5, 36.5, 'kneel', 'rifle'], [28.6, 36.6, 'kneel', 'rifle']])
+      at(x, y, () => soldier(c, x, y, up, 0, p, r));
+    for (const [x, r] of [[18.4, 'rifle'], [20.6, 'rifle'], [22.6, 'mg']]) at(x, 36.2, () => soldier(c, x, 36.2, up, 0, 'stand', r, { z: -0.85 }));
+    at(24, 37.1, () => sandbags(c, 17, 37.1, 24, 37.1, 2, 12));
+    at(14.8, 35.2, () => soldier(c, 14.6, 35.2, 0.4, 0, 'down', 'rifle', { mark: 1 }));
+    at(15.6, 34.8, () => soldier(c, 15.4, 35.4, Math.PI + 0.4, 0, 'pull', 'rifle'));
+    // ฝ่ายศัตรู ฝั่งตรงข้ามถนน หันมาทาง +y
+    for (const [x, y, p, r] of [[22, 17.5, 'prone', 'rifle'], [24.5, 18.3, 'prone', 'rifle'], [27, 17.8, 'kneel', 'rifle'], [19.5, 18.6, 'prone', 'mg'], [33.5, 22.5, 'stand', 'rifle']]) at(x, y, () => soldier(c, x, y, Math.PI / 2 + 0.1, 1, p, r));
+    at(36, 22, () => soldier(c, 36, 22.2, Math.PI / 2, 1, 'down', 'rifle'));
+    at(33, 30, () => flag(c, 25.5, 26, -1, 'B', 1));
+    items.sort((a, b) => a.d - b.d); items.forEach((it) => it.f());
+    // เส้นกระสุน + ควัน
+    const tr = (a, b, col) => { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); };
+    tr(pr(21.6, 32.3, 0.25), pr(23.5, 22.5, 1.2), 'rgba(255,225,150,0.85)'); tr(pr(24.5, 18.3, 0.25), pr(19.4, 27, 1.1), 'rgba(255,225,150,0.7)');
+    const mz = pr(21.9, 32.0, 0.22); c.fillStyle = 'rgba(255,230,140,0.95)'; c.beginPath(); c.arc(mz[0], mz[1], 2.2, 0, 7); c.fill();
+    for (let k = 0; k < 9; k++) { const p = pr(45 + Math.sin(k) * 0.6, roadY(45) - 2.6, 2.5 + k * 0.7); c.fillStyle = `rgba(${50 + k * 6},${48 + k * 6},${46 + k * 6},${0.55 - k * 0.04})`; c.beginPath(); c.arc(p[0] + k * 1.6, p[1], 4 + k * 1.3, 0, 7); c.fill(); }
+    grain(c, 7, 99);
+  }
+
+  // ---------------- การ์ดชิ้นส่วน ----------------
+  const SECTIONS = [];
+  let no = 0;
+  const sec = (t) => { SECTIONS.push({ t, items: [] }); };
+  const add = (name, note, w, h, cx, cy, fn) => SECTIONS[SECTIONS.length - 1].items.push({ no: ++no, name, note, w, h, cx, cy, fn });
+  const fa0 = 0.55; // หันเฉียงให้เห็นทั้งหน้าและข้าง
+  for (const side of [0, 1]) {
+    sec(side ? 'ทหารฝ่ายศัตรู (เครื่องแบบสีทราย)' : 'ทหารฝ่ายเรา (เครื่องแบบเขียวมะกอก)');
+    add('ไรเฟิล ยืนเล็ง', 'สูง 1.8 ม.', 70, 76, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'stand', 'rifle'));
+    add('ไรเฟิล คุกเข่า', 'หลังที่กำบังเตี้ย', 70, 76, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'kneel', 'rifle'));
+    add('ไรเฟิล หมอบราบ', 'ถูกกดดัน/ไม่มีที่กำบัง', 70, 76, -0.2, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'prone', 'rifle'));
+    add('พลปืนกล หมอบตั้งขาทราย', 'ปืนกลมีขาทราย', 70, 76, -0.2, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'prone', 'mg'));
+    add('พลต่อสู้รถถัง ประทับบ่า', 'เครื่องยิงจรวด', 70, 76, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'kneel', 'at'));
+    add('บาดเจ็บ', 'นอนหงาย รอคนลาก', 70, 76, -0.2, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'down', 'rifle', { mark: 1 }));
+    add('ลากคนเจ็บ', 'เพื่อนในหมู่ลากไปที่ปลอดภัย', 90, 76, 0.2, 0.2, (c) => { soldier(c, -0.4, 0.3, fa0 + Math.PI, side, 'down', 'rifle', { mark: 1 }); soldier(c, 0.85, 0.85, fa0 + Math.PI, side, 'pull', 'rifle'); });
+  }
+  sec('หันได้ทุกทิศ (8 ทิศ ตัวอย่างฝ่ายเรา)');
+  add('ยืนเล็ง 8 ทิศ', 'โมเดลเดียวกัน หมุนตามทิศที่หัน', 260, 70, 0, 0, (c) => { for (let k = 0; k < 8; k++) soldier(c, -5.4 + k * 1.55, -(-5.4 + k * 1.55) * 0 + 5.4 - k * 1.55, (k / 8) * 6.283, 0, 'stand', 'rifle'); });
+  sec('ยานเกราะ');
+  add('รถถังหลัก ฝ่ายเรา', 'ตัวถัง 7.9×3.7 ม. ลำกล้องยื่น ~1.9 ม. ป้อมหมุนได้', 190, 120, 0.6, 0.6, (c) => tank(c, 0, 0, 0.35, -0.55, 0, false));
+  add('รถถังหลัก ฝ่ายศัตรู', 'สีทราย', 190, 120, 0.6, 0.6, (c) => tank(c, 0, 0, 2.6, 0.4, 1, false));
+  add('ซากรถถัง', 'ไหม้ ใช้เป็นที่กำบัง', 190, 120, 0.6, 0.6, (c) => tank(c, 0, 0, -0.9, 1.1, 0, true));
+  sec('อาคาร');
+  add('บ้านปูน หลังคากระเบื้องแดง', '7×5 ม.', 200, 150, 3.5, 2.5, (c) => house(c, 0, 0, 7, 5, 0, 3, 0));
+  add('บ้านหลังคาเทา', '6×5 ม.', 200, 150, 3, 2.5, (c) => house(c, 0, 0, 6, 5, 1, 4, 0));
+  add('บ้านโดนยิง', 'ผนังเป็นรู หลังคาทะลุเห็นจันทัน', 200, 150, 3, 2.5, (c) => house(c, 0, 0, 6, 5, 2, 5, 2));
+  add('ซากบ้านถล่ม', 'เดินข้ามได้ช้า กำบังพอใช้', 200, 150, 2, 1.8, (c) => rubble(c, 0, 0, 4.5, 3.8, 9));
+  sec('ที่กำบังและธรรมชาติ');
+  add('แนวกระสอบทราย', '3 ชั้น ปีนข้ามได้', 150, 100, 0, 0, (c) => sandbags(c, -2.5, 0, 2.5, 0, 3, 2));
+  add('กำแพงหิน', 'สูง 1.2 ม.', 150, 100, 0, 0, (c) => stoneWall(c, -2.5, 0, 2.5, 0, 1.2, 4, false));
+  add('กำแพงหินพัง', 'โดนระเบิด', 150, 100, 0, 0, (c) => stoneWall(c, -2.5, 0, 2.5, 0, 1.2, 6, true));
+  add('ต้นไม้ใบกว้าง', 'บังสายตาบางส่วน', 110, 130, 0.9, 0.9, (c) => tree(c, 0, 0, 1, 21, 'oak'));
+  add('ต้นสน', '', 110, 130, 0.9, 0.9, (c) => tree(c, 0, 0, 1, 22, 'pine'));
+  add('พุ่มไม้', 'บังสายตา', 90, 70, 0, 0, (c) => tree(c, 0, 0, 1, 23, 'bush'));
+  add('ก้อนหิน', 'ปีนข้ามได้', 90, 70, 0, 0, (c) => rock(c, 0, 0, 1.1, 8));
+  sec('พื้น สนามเพลาะ และจุดยึด');
+  add('หลุมระเบิด', 'กำบังได้นิดหน่อย', 130, 80, 0, 0, (c) => crater(c, 0, 0, 1.3, 3));
+  add('สนามเพลาะ', 'มีไม้กันดินพัง + กระสอบทรายด้านหน้า', 170, 100, 0, 0, (c) => trench(c, -3, 3, 0, 7));
+  add('ทหารในสนามเพลาะ', 'ตัวจมลงครึ่งตัว', 170, 100, 0, 0, (c) => { trench(c, -3, 3, 0, 7, true); soldier(c, -1, 0, -Math.PI / 2 - 0.2, 0, 'stand', 'rifle', { z: -0.85 }); soldier(c, 1, 0, -Math.PI / 2 - 0.2, 0, 'stand', 'mg', { z: -0.85 }); sandbags(c, -3, 0.9, 3, 0.9, 2, 10); });
+  add('ธงจุดยึด ว่าง / เรา / ศัตรู', '', 170, 100, 0, 0, (c) => { flag(c, -2.5, 1.5, -1, 'A', 0); flag(c, 0, 0, 0, 'B', 1); flag(c, 2.5, -1.5, 1, 'C', 2); });
+
+  function card(it) {
+    const cv = document.createElement('canvas'); cv.width = it.w; cv.height = it.h; cv.style.width = it.w * 2 + 'px';
+    const c = cv.getContext('2d');
+    OX = it.w / 2 - (it.cx - it.cy) * 16; OY = it.h * 0.72 - (it.cx + it.cy) * 8;
+    // พื้นหญ้าขนาดเล็ก
+    const im = c.createImageData(it.w, it.h), d = im.data;
+    for (let py = 0; py < it.h; py++) for (let px = 0; px < it.w; px++) {
+      const a = (px - OX) / 16, b = (py - OY) / 8, x = (a + b) / 2, y = (b - a) / 2, t = fbm(x * 0.2, y * 0.2, it.no), g = (hash2(px, py, it.no) - 0.5) * 20;
+      const col = mixc([88, 112, 56], [122, 140, 74], t), i = (py * it.w + px) * 4; d[i] = col[0] + g; d[i + 1] = col[1] + g; d[i + 2] = col[2] + g; d[i + 3] = 255;
+    }
+    c.putImageData(im, 0, 0);
+    it.fn(c); grain(c, 6, it.no);
+    // ถ้ามีทหาร ใส่มุมขยายอีก 3 เท่าเพื่อดูรายละเอียด
+    const el = document.createElement('div'); el.className = 'card'; el.style.width = it.w * 2 + 'px'; el.appendChild(cv);
+    const t = document.createElement('div'); t.innerHTML = `<b>${it.no}</b>${it.name}${it.note ? `<small>${it.note}</small>` : ''}`; el.appendChild(t);
+    return el;
+  }
+  scene();
+  const root = document.getElementById('sections');
+  for (const s of SECTIONS) {
+    const h = document.createElement('h2'); h.textContent = s.t; root.appendChild(h);
+    const g = document.createElement('div'); g.className = 'grid'; root.appendChild(g);
+    for (const it of s.items) g.appendChild(card(it));
+  }
+})();
+</script>
+</body>
+</html>
