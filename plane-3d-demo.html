@@ -9,7 +9,7 @@
    COLOUR HUD green #9dffb8 on dark glass, amber for warnings, red for fire / lock
    TYPE Chakra Petch for everything (Thai + Latin, cockpit lettering)
    LAYOUT landscape only; info strip top centre, throttle left, weapon slots bottom centre, fire button bottom right */
-:root{color-scheme:dark;--hud:#9dffb8;--hud2:#5fd88a;--glass:#04130ccc;--line:#9dffb855;--amber:#ffc94d;--red:#ff4d4d;--soft:#a8c9b4}
+:root{color-scheme:dark;--hud:#9dffb8;--hud2:#5fd88a;--glass:#0a1f1a9e;--line:#9dffb855;--amber:#ffc94d;--red:#ff4d4d;--soft:#a8c9b4}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -20,49 +20,47 @@ body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,san
 .hud{transition:opacity .3s}
 .hangar .hud{opacity:0;pointer-events:none!important}
 .hangar .hud *{pointer-events:none!important}
-.glass{background:var(--glass);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px #0004}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px #0003;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .lab{font-size:12px;color:var(--soft);letter-spacing:.02em}
 .num{font-weight:600;font-variant-numeric:tabular-nums;color:var(--hud)}
-/* top info strip */
-#info{left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);padding:5px 14px 0;display:grid;grid-template-columns:repeat(3,auto);gap:0 18px;pointer-events:none;overflow:hidden}
-#info div{text-align:center;white-space:nowrap}
-#info .num{font-size:19px}
-#info small{font-size:12px;color:var(--soft);margin-left:3px}
-.tape{grid-column:1/-1;position:relative;height:22px;margin:2px -14px 0;border-top:1px solid var(--line);overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);mask:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent)}
+/* in-flight HUD: light, translucent, thin green lines */
+.fade{left:0;right:0;pointer-events:none}
+.fade.t{top:0;height:96px;background:linear-gradient(#000a,transparent)}
+.fade.b{bottom:0;height:90px;background:linear-gradient(transparent,#0008)}
+.ts{text-shadow:0 1px 2px #000c,0 0 8px #0006}
+#info{left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);width:min(340px,44%);pointer-events:none;text-align:center}
+#info .row{display:flex;justify-content:space-between;gap:10px;padding:0 4px}
+#info .row div{white-space:nowrap}
+#info .num{font-size:17px}
+#info small{font-size:11px;color:var(--soft);margin-left:3px}
+.tape{position:relative;height:20px;margin-top:2px;border-top:1px solid #9dffb899;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
 #tapeIn{position:absolute;left:50%;top:0;height:100%;white-space:nowrap}
-#tapeIn span{position:absolute;top:2px;width:40px;margin-left:-20px;text-align:center;font-size:12px;color:var(--hud)}
+#tapeIn span{position:absolute;top:3px;width:40px;margin-left:-20px;text-align:center;font-size:11px;color:var(--hud);text-shadow:0 1px 2px #000}
 #tapeIn i{position:absolute;top:0;width:1px;height:5px;background:var(--hud)}
-.tape b{position:absolute;left:50%;top:0;width:0;height:0;margin-left:-5px;border:5px solid transparent;border-top-color:var(--amber)}
-/* score */
-#tg{left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 8px);padding:6px 12px;pointer-events:none}
-#tg .num{font-size:20px}
-/* right buttons */
-.rb{right:max(14px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;gap:6px}
-.hb{height:42px;padding:0 12px 0 9px;display:flex;gap:6px;align-items:center;font:600 13px "Chakra Petch",sans-serif;color:var(--hud);cursor:pointer;white-space:nowrap;background:var(--glass);border:1px solid var(--line);border-radius:21px}
-.hb:active{transform:scale(.95)}
+.tape b{position:absolute;left:50%;top:0;margin-left:-5px;border:5px solid transparent;border-top-color:var(--amber)}
+#tg{left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:none;line-height:1.25}
+#tg .num{font-size:18px}
+.rb{right:max(12px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;flex-direction:column;gap:8px}
+.hb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:#06140fa6;border:1.5px solid #9dffb880;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.hb:active{transform:scale(.92);background:#9dffb840}
 .hb:focus-visible,.slot:focus-visible,#fire:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.hb svg{flex:none}
-/* throttle */
-.thr{left:max(14px,env(safe-area-inset-left,0px));top:50%;transform:translateY(-45%);width:48px;padding:24px 0 26px;touch-action:none;cursor:ns-resize}
-.thr .lab{position:absolute;left:0;right:0;top:5px;text-align:center}
-.thr .num{position:absolute;left:0;right:0;bottom:5px;text-align:center;font-size:14px}
-.track{position:relative;margin:0 auto;width:16px;height:min(calc(var(--H,100vh)*.36),210px);border:1px solid var(--line);border-radius:3px;background:#9dffb810}
-#fill{position:absolute;left:1px;right:1px;bottom:1px;background:linear-gradient(#9dffb8,#3fbf6a);border-radius:2px}
-.track em{position:absolute;left:-7px;right:-7px;height:1px;background:var(--line)}
-/* weapons */
+.thr{left:max(16px,env(safe-area-inset-left,0px));top:50%;transform:translateY(-50%);width:34px;padding:18px 0 22px;touch-action:none;cursor:ns-resize}
+.thr .lab{position:absolute;left:-6px;right:-6px;top:0;text-align:center;font-size:11px}
+.thr .num{position:absolute;left:-8px;right:-8px;bottom:0;text-align:center;font-size:13px}
+.track{position:relative;margin:0 auto;width:26px;height:min(calc(var(--H,100vh)*.42),230px);border:1.5px solid #9dffb8aa;border-radius:4px;background:#0a1f1a55;overflow:hidden}
+#fill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#9dffb8e6,#4fd07fcc)}
+.track em{position:absolute;left:0;right:0;height:1px;background:#0a1f1a88}
 #slots{left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);transform:translateX(-50%);display:flex;gap:6px}
-.slot{width:116px;height:54px;padding:5px 8px;display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 6px;align-items:center;cursor:pointer;color:#eafff0;text-align:left;font-family:inherit;background:var(--glass);border:1px solid var(--line);border-radius:8px}
-.slot svg{grid-row:1/3}
-.slot b{font-size:12px;font-weight:500;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.slot .num{font-size:17px;line-height:1}
-.slot[aria-pressed=true]{border-color:var(--hud);box-shadow:0 0 0 1px var(--hud),0 0 14px #9dffb855}
-.slot[aria-pressed=true] b{color:var(--hud)}
-.slot[disabled]{opacity:.35;cursor:default}
-#fire{right:max(18px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:96px;height:96px;border-radius:50%;border:2px solid #ff8080;background:radial-gradient(circle at 50% 40%,#ff5a4acc,#8a1610cc);color:#fff;font:700 18px "Chakra Petch",sans-serif;cursor:pointer;touch-action:none;box-shadow:0 0 0 6px #ff4d4d22,0 4px 14px #0006}
-#fire.on{transform:scale(.94);box-shadow:0 0 0 10px #ff4d4d44}
-#wname{right:max(18px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 122px);width:150px;text-align:right;font-size:12px;color:var(--hud);text-shadow:0 1px 2px #000;pointer-events:none}
-/* symbology */
-#ring{left:50%;top:50%;width:calc(var(--H,100vh)*.74);height:calc(var(--H,100vh)*.74);transform:translate(-50%,-50%);border:1.5px solid #9dffb866;border-radius:50%;pointer-events:none}
+.slot{width:70px;height:50px;padding:3px 4px 4px;display:grid;justify-items:center;align-content:center;gap:0;cursor:pointer;color:#eafff0;font-family:inherit;background:#06140fb8;border:1.5px solid #9dffb870;border-radius:6px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.slot svg{width:22px;height:18px}
+.slot b{display:none}
+.slot .num{font-size:15px;line-height:1.1}
+.slot[aria-pressed=true]{background:#0f3a26e6;border-color:var(--hud);box-shadow:0 0 12px #9dffb855}
+.slot[disabled]{opacity:.3;cursor:default}
+#wname{right:max(20px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 106px);text-align:right;font-size:12px;color:var(--hud);white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px #000}
+#fire{right:max(20px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:84px;height:84px;border-radius:50%;border:2px solid #ff8a80cc;background:#3a0d0a66;display:grid;place-items:center;cursor:pointer;touch-action:none;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);box-shadow:0 0 0 5px #ff4d4d1f}
+#fire.on{background:#ff4d4d88;transform:scale(.94);box-shadow:0 0 0 9px #ff4d4d44}
+#ring{left:50%;top:50%;width:calc(var(--H,100vh)*.78);height:calc(var(--H,100vh)*.78);transform:translate(-50%,-50%);border:1px solid #c9ffd77a;border-radius:50%;pointer-events:none}
 #aim{left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;pointer-events:none}
 .sym{left:0;top:0;pointer-events:none;opacity:0}
 #ret{width:40px;height:40px;margin:-20px 0 0 -20px}
@@ -70,20 +68,20 @@ body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,san
 #lock{width:56px;height:56px;margin:-28px 0 0 -28px}
 #lock span{position:absolute;left:50%;top:100%;transform:translateX(-50%);font-size:12px;font-weight:700;white-space:nowrap;color:var(--red);text-shadow:0 1px 2px #000}
 #marks{inset:0;pointer-events:none}
-.mk{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border:1.5px solid var(--amber);transform-origin:center}
-.mk span{position:absolute;left:50%;top:16px;transform:translateX(-50%);font-size:11px;color:var(--amber);white-space:nowrap;text-shadow:0 1px 2px #000}
+.mk{position:absolute;left:0;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border:1.5px solid var(--amber);transform-origin:center}
+.mk span{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:11px;color:var(--amber);white-space:nowrap;text-shadow:0 1px 2px #000}
 .mk.air{border-radius:50%;border-color:#ff9d9d}.mk.air span{color:#ff9d9d}
 .mk.rng{border:0;width:auto;height:auto}.mk.rng span{top:-8px;font-size:13px;font-weight:600;color:var(--hud)}
 #cross{left:50%;top:50%;width:90px;height:40px;margin:-20px 0 0 -45px;pointer-events:none;display:none}
-#camTag{left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);padding:4px 12px;font-size:13px;color:var(--hud);display:flex;gap:7px;align-items:center;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .3s}
+#camTag{left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);font-size:12px;color:var(--hud);display:flex;gap:6px;align-items:center;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .3s;text-shadow:0 1px 2px #000}
 #camTag.on{opacity:1}
-#camTag i{width:8px;height:8px;border-radius:50%;background:var(--red);animation:rec 1s steps(2) infinite}
+#camTag i{width:7px;height:7px;border-radius:50%;background:var(--red);animation:rec 1s steps(2) infinite}
 @keyframes rec{50%{opacity:.2}}
 #banner{left:50%;top:28%;transform:translate(-50%,-50%) scale(.85);text-align:center;pointer-events:none;opacity:0;transition:opacity .2s,transform .25s}
 #banner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-#banner b{display:block;font:700 clamp(30px,6vw,54px)/1 "Chakra Petch",sans-serif;color:var(--hud);text-shadow:0 0 18px #3fbf6a,0 2px 3px #000;white-space:nowrap}
-#banner small{display:block;font-size:18px;font-weight:600;margin-top:4px;color:var(--amber);text-shadow:0 2px 4px #000}
-#feed{left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 62px);display:grid;gap:3px;pointer-events:none;font-size:13px;color:var(--hud);text-shadow:0 1px 2px #000}
+#banner b{display:block;font:700 clamp(28px,5.5vw,48px)/1 "Chakra Petch",sans-serif;color:var(--hud);text-shadow:0 0 16px #3fbf6a,0 2px 3px #000;white-space:nowrap}
+#banner small{display:block;font-size:16px;font-weight:600;margin-top:4px;color:var(--amber);text-shadow:0 2px 4px #000}
+#feed{left:max(60px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 56px);display:grid;gap:2px;pointer-events:none;font-size:12px;color:var(--hud);text-shadow:0 1px 2px #000}
 #feed div{transition:opacity .5s}
 /* hangar */
 #hg{inset:0;pointer-events:none;transition:opacity .35s}
@@ -111,38 +109,37 @@ body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,san
 #fly:active{transform:scale(.96)}
 .howto{right:max(14px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 10px);padding:8px 12px;font-size:13px;line-height:1.45;max-width:270px}
 .howto b{color:var(--hud)}
-@media(max-height:430px){.spec p,.howto{display:none}.bars{gap:3px 10px;margin-bottom:5px}.spec h2{font-size:22px}.slot{width:104px;height:48px}#fire{width:84px;height:84px}#wname{bottom:calc(env(safe-area-inset-bottom,0px) + 108px)}}
-@media(max-width:760px){.slot{width:96px}.slot b{font-size:11px}#info{gap:0 12px}#info .num{font-size:17px}}
+@media(max-height:430px){.spec p,.howto{display:none}.bars{gap:3px 10px;margin-bottom:5px}.spec h2{font-size:22px}}
+
 @media(prefers-reduced-motion:reduce){#camTag i{animation:none}}
 </style>
 
 <div id="stage" class="hangar">
   <canvas id="cv"></canvas>
   <svg id="cross" viewBox="0 0 90 40"><path d="M5 20h25l7 9 8-14 8 14 7-9h25" fill="none" stroke="#9dffb8" stroke-width="2.5"/></svg>
+  <div class="fade t hud"></div><div class="fade b hud"></div>
   <div id="marks" class="hud"></div>
   <div id="ring" class="hud"></div>
   <svg id="aim" class="hud" viewBox="0 0 28 28"><path d="M14 2v7M14 19v7M2 14h7M19 14h7" stroke="#9dffb8" stroke-width="2" fill="none"/><circle cx="14" cy="14" r="1.8" fill="#9dffb8"/></svg>
   <svg id="ret" class="sym" viewBox="0 0 40 40"><circle cx="20" cy="20" r="6" fill="none" stroke="#9dffb8" stroke-width="2"/><path d="M3 20h11M26 20h11M20 4v10" stroke="#9dffb8" stroke-width="2"/></svg>
   <svg id="pip" class="sym" viewBox="0 0 44 44"><circle cx="22" cy="22" r="15" fill="none" stroke="#ffc94d" stroke-width="2"/><circle cx="22" cy="22" r="2.5" fill="#ffc94d"/><path d="M22 1v6M22 37v6M1 22h6M37 22h6" stroke="#ffc94d" stroke-width="2"/></svg>
   <div id="lock" class="sym"><svg viewBox="0 0 56 56" width="56" height="56"><path id="lockP" d="M28 4 52 28 28 52 4 28z" fill="none" stroke="#ff4d4d" stroke-width="2.5"/></svg><span id="lockT">LOCK</span></div>
-  <div id="tg" class="glass hud"><div class="lab">ทำลายเป้าหมาย</div><span class="num" id="kills">0/0</span> <span class="lab">คะแนน</span> <span class="num" id="sc">0</span></div>
+  <div id="tg" class="hud ts"><div class="lab">ทำลายเป้าหมาย</div><span class="num" id="kills">0/0</span> <span class="lab">คะแนน</span> <span class="num" id="sc">0</span></div>
   <div id="feed" class="hud"></div>
-  <div id="info" class="glass hud">
-    <div><span class="num" id="spd">0</span><small>กม./ชม.</small></div>
-    <div><span class="num" id="alt">0</span><small>ม.</small></div>
-    <div><span class="num" id="aoa">0</span><small>° ปะทะ</small></div>
+  <div id="info" class="hud ts">
+    <div class="row"><div><span class="num" id="spd">0</span><small>กม./ชม.</small></div><div><span class="num" id="aoa">0</span><small>°</small></div><div><span class="num" id="alt">0</span><small>ม.</small></div></div>
     <div class="tape"><div id="tapeIn"></div><b></b></div>
   </div>
-  <div id="camTag" class="glass"><i></i><span id="camName">กล้องหลังเครื่อง</span></div>
+  <div id="camTag"><i></i><span id="camName">กล้องหลังเครื่อง</span></div>
   <div class="rb hud">
-    <button class="hb" id="rstBtn" aria-label="รีเซ็ตเป้าหมาย"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg>รีเซ็ตเป้า</button>
-    <button class="hb" id="camBtn" aria-label="เปลี่ยนกล้อง"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>กล้อง</button>
-    <button class="hb" id="homeBtn" aria-label="กลับโรงเก็บ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/></svg>โรงเก็บ</button>
+    <button class="hb" id="rstBtn" aria-label="รีเซ็ตเป้าหมาย"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
+    <button class="hb" id="camBtn" aria-label="เปลี่ยนกล้อง"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <button class="hb" id="homeBtn" aria-label="กลับโรงเก็บ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/></svg></button>
   </div>
-  <div class="thr glass hud" id="thr"><div class="lab">คันเร่ง</div><div class="track" id="track"><div id="fill"></div><em style="bottom:25%"></em><em style="bottom:50%"></em><em style="bottom:75%"></em></div><div class="num" id="pct">70%</div></div>
+  <div class="thr hud ts" id="thr"><div class="lab">คันเร่ง</div><div class="track" id="track"><div id="fill"></div><em style="bottom:20%"></em><em style="bottom:40%"></em><em style="bottom:60%"></em><em style="bottom:80%"></em></div><div class="num" id="pct">70%</div></div>
   <div id="slots" class="hud"></div>
   <div id="wname" class="hud"></div>
-  <button id="fire" class="hud" aria-label="ยิง">ยิง</button>
+  <button id="fire" class="hud" aria-label="ยิง"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#ffd2cc" stroke-width="2.4"><circle cx="22" cy="22" r="12"/><path d="M22 2v12M22 30v12M2 22h12M30 22h12"/><circle cx="22" cy="22" r="2" fill="#ffd2cc"/></svg></button>
   <div id="banner"><b id="bTxt">คอบร้า!</b><small id="bSub">+500</small></div>
   <div id="hg">
     <div class="spec glass">
@@ -154,7 +151,7 @@ body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,san
       <div class="load" id="pLoad"></div>
       <p id="pNote"></p>
     </div>
-    <div class="howto glass"><b>วิธีเล่น</b> ลากนิ้วเพื่อเล็ง เครื่องบินจะเลี้ยวตามเอง · เลือกอาวุธด้านล่าง กดปุ่มแดงเพื่อยิง · สนามทดสอบอยู่ข้างหน้ารันเวย์ 3 กม.</div>
+    <div class="howto glass"><b>วิธีเล่น</b> ลากนิ้วเพื่อเล็ง เครื่องบินจะเลี้ยวตามเอง · เลือกอาวุธด้านล่าง กดปุ่มแดงเพื่อยิง · ปุ่มวงกลมขวาบน: รีเซ็ตเป้า · เปลี่ยนกล้อง · กลับโรงเก็บ</div>
     <button id="fly"><svg width="22" height="22" viewBox="0 0 24 24" fill="#04130c"><path d="M21 15.5v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V8.5l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z"/></svg>บินเลย</button>
     <div class="pick">
       <button class="arrow" id="prev" aria-label="ลำก่อนหน้า"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.6" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -203,18 +200,57 @@ for(let z=150;z>-1150;z-=40){const s=new T.Mesh(stripeG,stripeM);s.position.set(
 // weapons range
 const RC=V(0,0,-3200);
 flat(560,560,0xb8a77a,RC.x,RC.z,.06);flat(12,700,0x5a5d60,RC.x-40,RC.z,.12);flat(700,10,0x5a5d60,RC.x,RC.z+150,.13);
-function scatter(geo,mat,n,area,make){const m=new T.InstancedMesh(geo,mat,n);const d=[];for(let i=0;i<n;i++)d.push(make());scene.add(m);return{m,d,area}}
-const mtn=scatter(new T.ConeGeometry(1,1,7),new T.MeshLambertMaterial({color:0x8a7d6b,flatShading:true}),70,14000,()=>({x:rnd()*14000,z:rnd()*14000,y:0,r:200+rnd()*350,h:250+rnd()*650}));
-const snow=scatter(new T.ConeGeometry(1,1,7),new T.MeshLambertMaterial({color:0xf4f7fb,flatShading:true}),70,14000,()=>({}));
-const trees=scatter(new T.ConeGeometry(1,1,6),new T.MeshLambertMaterial({color:0x2f6b34,flatShading:true}),700,3000,()=>({x:rnd()*3000,z:rnd()*3000,y:0,r:3+rnd()*4,h:9+rnd()*12}));
-const clouds=scatter(new T.IcosahedronGeometry(1,1),new T.MeshLambertMaterial({color:0xffffff,emissive:0x8c99a6,flatShading:true,transparent:true,opacity:0.92}),360,9000,()=>({}));
-for(let i=0;i<90;i++){const cx=rnd()*9000,cz=rnd()*9000,cy=450+rnd()*500,s=40+rnd()*50;for(let k=0;k<4;k++){const c=clouds.d[i*4+k];c.x=cx+(k-1.5)*s*0.9;c.z=cz+(rnd()-.5)*s;c.y=cy+(rnd()-.5)*s*0.4;c.r=s*(0.7+rnd()*0.5);c.h=c.r*0.6}}
-const dum=new T.Object3D();
+// ---- scenery (instanced, wraps around the player) ----
+const dum=new T.Object3D(),sdum=new T.Object3D();
 const wrap=(b,c,size)=>c+((((b-c)%size)+size*1.5)%size)-size/2;
-function place(sc,p,yfn){for(let i=0;i<sc.d.length;i++){const d=sc.d[i];d.wx=wrap(d.x,p.x,sc.area);d.wz=wrap(d.z,p.z,sc.area);
-  const clear=sc!==clouds&&((d.wx>-60-d.r&&d.wx<60+d.r&&d.wz<300+d.r&&d.wz>-1300-d.r)||(Math.abs(d.wx-RC.x)<700+d.r&&Math.abs(d.wz-RC.z)<800+d.r));
-  dum.position.set(d.wx,yfn?yfn(d):d.y+d.h/2,d.wz);dum.scale.set(d.r,d.h,d.r);if(clear)dum.scale.set(.001,.001,.001);dum.updateMatrix();sc.m.setMatrixAt(i,dum.matrix);d.clear=clear}sc.m.instanceMatrix.needsUpdate=true}
-function placeSnow(){for(let i=0;i<mtn.d.length;i++){const d=mtn.d[i];dum.position.set(d.wx,d.h*0.85,d.wz);const k=d.clear?0.001:0.3;dum.scale.set(d.r*k,d.h*k,d.r*k);dum.updateMatrix();snow.m.setMatrixAt(i,dum.matrix)}snow.m.instanceMatrix.needsUpdate=true}
+function hash3(x,y,z){const h=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return h-Math.floor(h)}
+function vnoise(x,y,z){const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),fx=x-ix,fy=y-iy,fz=z-iz,s=t=>t*t*(3-2*t);let r=0;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<2;c++)r+=hash3(ix+a,iy+b,iz+c)*(a?s(fx):1-s(fx))*(b?s(fy):1-s(fy))*(c?s(fz):1-s(fz));return r}
+const fbm=(x,y,z)=>vnoise(x,y,z)*.55+vnoise(x*2.1,y*2.1,z*2.1)*.3+vnoise(x*4.3,y*4.3,z*4.3)*.15;
+// mountains: displaced icosphere with rock / grass / snow vertex colours
+function mtnGeo(off){const geo=new T.IcosahedronGeometry(1,4),P=geo.attributes.position,col=[],c=new T.Color();
+  for(let i=0;i<P.count;i++){let x=P.getX(i),y=P.getY(i),z=P.getZ(i);const n=fbm(x*1.6+off,y*1.6,z*1.6+off);
+    y=Math.max(0,y);const ridge=1-Math.abs(fbm(x*3+off,y*3,z*3)-.5)*2;
+    const rad=(1-y*.55)*(.75+n*.6);x*=rad;z*=rad;y=Math.pow(y,1.25)*(.8+n*.6+ridge*.25);P.setXYZ(i,x,y,z)}
+  geo.computeVertexNormals();const N=geo.attributes.normal;
+  for(let i=0;i<P.count;i++){const y=P.getY(i),slope=N.getY(i),j=hash3(P.getX(i)*9,y*9,P.getZ(i)*9)*.08;
+    if(y>.78-j*2&&slope>.35)c.setRGB(.95-j,.96-j,.98-j);else if(y<.12+j&&slope>.5)c.setRGB(.33+j,.47+j,.24);else c.setRGB(.47+j,.43+j,.38+j);col.push(c.r,c.g,c.b)}
+  geo.setAttribute('color',new T.Float32BufferAttribute(col,3));return geo}
+const mtnMat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
+const MV=[0,1,2,3].map(i=>{const m=new T.InstancedMesh(mtnGeo(i*7.3),mtnMat,24);scene.add(m);return m});
+const mtn={area:14000,d:Array.from({length:84},(_,i)=>({x:rnd()*14000,z:rnd()*14000,r:220+rnd()*380,h:300+rnd()*700,rot:rnd()*6.3,v:i%4,k:(i/4)|0}))};
+// trees: pines (stacked cones) and broadleaf, each with a trunk
+function merge(geos){const pos=[],nor=[];for(const g0 of geos){const g1=g0.index?g0.toNonIndexed():g0;g1.computeVertexNormals();pos.push(...g1.attributes.position.array);nor.push(...g1.attributes.normal.array)}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3));return geo}
+const pineG=merge([new T.ConeGeometry(.5,.45,8).translate(0,.32,0),new T.ConeGeometry(.4,.38,8).translate(0,.58,0),new T.ConeGeometry(.28,.3,8).translate(0,.82,0)]);
+const leafG=merge([new T.IcosahedronGeometry(.42,1).translate(0,.55,0),new T.IcosahedronGeometry(.3,1).translate(.22,.7,.08),new T.IcosahedronGeometry(.3,1).translate(-.18,.68,-.1)]);
+const trunkG=new T.CylinderGeometry(.05,.08,.35,6).translate(0,.17,0);
+const fMat=new T.MeshLambertMaterial({color:0xffffff,flatShading:true});
+const TRN_N=900,TA=3200;
+const trunks=new T.InstancedMesh(trunkG,new T.MeshLambertMaterial({color:0x5a4330}),TRN_N),pines=new T.InstancedMesh(pineG,fMat,TRN_N),leafs=new T.InstancedMesh(leafG,fMat,TRN_N);
+[trunks,pines,leafs].forEach(m=>scene.add(m));
+const trees={area:TA,d:Array.from({length:TRN_N},()=>({x:rnd()*TA,z:rnd()*TA,h:9+rnd()*14,pine:rnd()<.55,rot:rnd()*6.3}))};
+{const c=new T.Color();trees.d.forEach((d,i)=>{const j=rnd();c.setHSL(d.pine?.33+j*.04:.24+j*.08,.45+j*.2,.22+j*.12);pines.setColorAt(i,c);leafs.setColorAt(i,c)})}
+// clouds: soft puffs with flat-ish bottoms
+const cloudG=new T.IcosahedronGeometry(1,2);
+const clouds=new T.InstancedMesh(cloudG,new T.MeshLambertMaterial({color:0xffffff,emissive:0xa9b4bf,transparent:true,opacity:.94}),720);scene.add(clouds);
+const cl0={area:9000,d:[]};
+for(let i=0;i<90;i++){const cx=rnd()*9000,cz=rnd()*9000,cy=480+rnd()*500,s=45+rnd()*55;for(let k=0;k<8;k++){const a=rnd()*6.3,rr=rnd()*s*1.3;
+  cl0.d.push({x:cx+Math.cos(a)*rr,z:cz+Math.sin(a)*rr*.7,y:cy+rnd()*s*.35,r:s*(.55+rnd()*.5)*(1-rr/(s*2))})}}
+const inClear=(x,z,r)=>(x>-60-r&&x<60+r&&z<300+r&&z>-1300-r)||(Math.abs(x-RC.x)<700+r&&Math.abs(z-RC.z)<800+r);
+const HIDE=new T.Matrix4().makeScale(0,0,0);
+function placeScenery(p){
+  dum.quaternion.identity();
+  for(const d of mtn.d){d.wx=wrap(d.x,p.x,mtn.area);d.wz=wrap(d.z,p.z,mtn.area);d.clear=inClear(d.wx,d.wz,d.r);const m=MV[d.v];
+    if(d.clear)m.setMatrixAt(d.k,HIDE);else{dum.position.set(d.wx,0,d.wz);dum.rotation.set(0,d.rot,0);dum.scale.set(d.r,d.h,d.r);dum.updateMatrix();m.setMatrixAt(d.k,dum.matrix)}}
+  MV.forEach(m=>m.instanceMatrix.needsUpdate=true);
+  trees.d.forEach((d,i)=>{const x=wrap(d.x,p.x,TA),z=wrap(d.z,p.z,TA);if(inClear(x,z,5)){trunks.setMatrixAt(i,HIDE);pines.setMatrixAt(i,HIDE);leafs.setMatrixAt(i,HIDE);return}
+    dum.position.set(x,0,z);dum.rotation.set(0,d.rot,0);dum.scale.setScalar(d.h);dum.updateMatrix();trunks.setMatrixAt(i,dum.matrix);
+    (d.pine?pines:leafs).setMatrixAt(i,dum.matrix);(d.pine?leafs:pines).setMatrixAt(i,HIDE)});
+  trunks.instanceMatrix.needsUpdate=pines.instanceMatrix.needsUpdate=leafs.instanceMatrix.needsUpdate=true;
+  dum.rotation.set(0,0,0);
+  cl0.d.forEach((d,i)=>{dum.position.set(wrap(d.x,p.x,cl0.area),d.y,wrap(d.z,p.z,cl0.area));dum.scale.set(d.r,d.r*.62,d.r);dum.updateMatrix();clouds.setMatrixAt(i,dum.matrix)});
+  clouds.instanceMatrix.needsUpdate=true}
 
 // ================= model kit =================
 const at=(m,x,y,z)=>(m.position.set(x,y,z),m);
@@ -435,7 +471,7 @@ const dq2=new T.Quaternion(),ax2=V(0,0,0);
 function updDebris(dt){let ch=false;for(let i=0;i<DN;i++){const d=DB[i];if(!d.live||d.rest)continue;ch=true;
   d.v.y-=9.8*dt;d.p.addScaledVector(d.v,dt);const l=d.w.length();if(l>0){ax2.copy(d.w).divideScalar(l);dq2.setFromAxisAngle(ax2,l*dt);d.q.premultiply(dq2)}
   if(d.p.y<d.s/2){d.p.y=d.s/2;if(Math.abs(d.v.y)<2&&d.v.length()<3){d.rest=true}d.v.y=-d.v.y*.25;d.v.x*=.5;d.v.z*=.5;d.w.multiplyScalar(.5)}
-  dum.position.copy(d.p);dum.quaternion.copy(d.q);dum.scale.setScalar(d.s);dum.updateMatrix();debM.setMatrixAt(i,dum.matrix)}
+  sdum.position.copy(d.p);sdum.quaternion.copy(d.q);sdum.scale.setScalar(d.s);sdum.updateMatrix();debM.setMatrixAt(i,sdum.matrix)}
   if(ch)debM.instanceMatrix.needsUpdate=true}
 function clearDebris(){for(let i=0;i<DN;i++){DB[i].live=false;dum.position.set(0,-99,0);dum.scale.setScalar(.001);dum.quaternion.identity();dum.updateMatrix();debM.setMatrixAt(i,dum.matrix)}debM.instanceMatrix.needsUpdate=true;scorch.forEach(s=>s.m.visible=false)}
 
@@ -693,7 +729,7 @@ function step(dt){const F=CFG.phys;
   if(!inCobra&&aoaDeg>55&&sp<110){inCobra=true;score+=500;updKills();banner('คอบร้า!','+500',1400)}
   if(inCobra&&aoaDeg<25)inCobra=false;
   let hit=p.y<2.5;
-  for(const d of mtn.d){if(d.clear)continue;const r=Math.hypot(p.x-d.wx,p.z-d.wz),top=d.h*(1-r/d.r);if(r<d.r&&p.y<top)hit=true}
+  for(const d of mtn.d){if(d.clear)continue;const r=Math.hypot(p.x-d.wx,p.z-d.wz),top=d.h*1.05*(1-r/(d.r*1.05));if(r<d.r*1.05&&p.y<top)hit=true}
   for(const t of TG)if(!t.gone&&t.center().distanceTo(p)<t.rad&&t.blockAt(p)>=0)hit=true;
   if(hit){p.y=Math.max(p.y,3);crashT=2.2;inCobra=false;firing=false;explode(p.clone(),8);banner('ชนแล้ว!','เริ่มใหม่ในอีกสักครู่',1800)}
   if(wsel==='gun')gunFire(dt);
@@ -758,7 +794,7 @@ function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;clock+=dt;
   if(PL.prop)PL.prop.rotation.z+=dt*(playing?40+thr*30:14);
   shadow.position.set(p.x,0.25,p.z);shadow.scale.set(CFG.len*0.42,CFG.len*0.42,1);shadow.material.opacity=playing?Math.max(0,0.35-p.y/600):0.45;
   ground.position.set(Math.round(p.x/256)*256,0,Math.round(p.z/256)*256);
-  place(mtn,p);place(trees,p);place(clouds,p,d=>d.y);placeSnow();
+  placeScenery(p);
   updTargets(dt);updBullets(dt);updMissiles(dt);updBombs(dt);updDebris(dt);updFX(dt);
   updTrails();camera(dt);if(playing)hud(dt);
   const us=SH*DPR/(2*Math.tan(cam.fov*Math.PI/360));smoke.m.uniforms.uScale.value=fire.m.uniforms.uScale.value=us;
