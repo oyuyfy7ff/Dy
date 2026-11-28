@@ -251,12 +251,13 @@ function step(dt){
 // ---------- cameras ----------
 const off=V(0,0,0),pr=V(0,0,0);
 function camera(dt){
-  camQ.slerp(q,1-Math.exp(-5*dt));
+  // camera turns with the player's finger (the steering target), not behind the jet
+  camQ.slerp(qT,1-Math.exp(-14*dt));
   plane.userData.canopy.visible=view!=='cockpit';
   $('cross').style.display=view==='cockpit'?'block':'none';
   cam.up.set(0,1,0);let fov=68;
   if(view==='chase'){off.set(0,7,32).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.quaternion.copy(camQ);dq.setFromAxisAngle(AX,-0.1);cam.quaternion.multiply(dq)}
-  else if(view==='cockpit'){off.set(0,1.75,-3.2).applyQuaternion(q);cam.position.copy(p).add(off);cam.quaternion.copy(q);dq.setFromAxisAngle(AX,-0.1);cam.quaternion.multiply(dq);fov=78}
+  else if(view==='cockpit'){off.set(0,1.75,-3.2).applyQuaternion(q);cam.position.copy(p).add(off);cam.quaternion.copy(camQ);dq.setFromAxisAngle(AX,-0.1);cam.quaternion.multiply(dq);fov=78}
   else if(view==='side'||view==='front'){off.set(...(view==='side'?[34,4,-2]:[0,5,-36])).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.up.set(0,1,0).applyQuaternion(camQ);cam.lookAt(p)}
   else{
     if(!fb||fb.distanceTo(p)>750){const d=v.clone().normalize();const side=V(-d.z,0,d.x).normalize();fb=p.clone().addScaledVector(d,550).addScaledVector(side,(Math.random()<.5?-1:1)*70);fb.y=Math.max(8,p.y-20+Math.random()*30)}
