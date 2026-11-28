@@ -203,7 +203,8 @@ function pickCam(first){const pool=CAMS.filter(c=>c[0]!==view||first);let tot=po
 
 // ---------- physics ----------
 const G=9.8,STALL=48,AX=V(1,0,0),AZ=V(0,0,1),dq=new T.Quaternion(),tq=new T.Quaternion(),M=new T.Matrix4(),O=V(0,0,0),UP=V(0,1,0);
-const ROLL=4.6,PITCH=2.7,FOLLOW=3.0,LEVEL=0.9,LEAD=1.0;
+const ROLL=6.2,PITCH=2.9,FOLLOW=5.5,LEVEL=0.9,LEAD=0.75,TURN=1.5,INSMOOTH=12;
+let sIx=0,sIy=0;const RT=V(0,0,0);
 function banner(t,s,ms){$('bTxt').textContent=t;$('bSub').textContent=s;$('banner').classList.add('on');if(ms)setTimeout(()=>$('banner').classList.remove('on'),ms)}
 function step(dt){
   if(crashT>0){crashT-=dt;if(crashT<=0){reset();pickCam(true)}return}
@@ -213,8 +214,13 @@ function step(dt){
   let ix=pressing?inX:kx,iy=-(pressing?inY:ky); // drag up = nose up
   const dz=a=>Math.abs(a)<0.08?0:a;ix=dz(ix);iy=dz(iy);
   // 1) the player's steering target turns fast
-  if(active){dq.setFromAxisAngle(AZ,-ix*ROLL*dt);qT.multiply(dq);dq.setFromAxisAngle(AX,iy*PITCH*dt);qT.multiply(dq);qT.normalize()}
-  else{const fT=V(0,0,-1).applyQuaternion(qT),h=V(fT.x,0,fT.z);if(h.lengthSq()<0.04)h.set(v.x,0,v.z);if(h.lengthSq()<1e-4)h.set(0,0,-1);h.normalize();
+  // ease the finger input so rolls start and stop smoothly
+  const ke=1-Math.exp(-INSMOOTH*dt);sIx+=(ix-sIx)*ke;sIy+=(iy-sIy)*ke;
+  const cx=Math.sign(sIx)*Math.abs(sIx)**1.3,cy=Math.sign(sIy)*Math.abs(sIy)**1.3;
+  if(active||Math.abs(sIx)+Math.abs(sIy)>0.02){dq.setFromAxisAngle(AZ,-cx*ROLL*dt);qT.multiply(dq);dq.setFromAxisAngle(AX,cy*PITCH*dt);qT.multiply(dq);qT.normalize()}
+  // banking turns the jet by itself (arcade coordinated turn)
+  RT.set(1,0,0).applyQuaternion(qT);dq.setFromAxisAngle(UP,RT.y*TURN*dt);qT.premultiply(dq);qT.normalize();
+  if(!active){const fT=V(0,0,-1).applyQuaternion(qT),h=V(fT.x,0,fT.z);if(h.lengthSq()<0.04)h.set(v.x,0,v.z);if(h.lengthSq()<1e-4)h.set(0,0,-1);h.normalize();
     M.lookAt(O,h,UP);tq.setFromRotationMatrix(M);qT.slerp(tq,1-Math.exp(-LEVEL*dt))}
   // keep the target from running too far ahead of the jet
   const lead=q.angleTo(qT);if(lead>LEAD){tq.copy(q).slerp(qT,LEAD/lead);qT.copy(tq)}
