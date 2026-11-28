@@ -27,7 +27,9 @@ body{background:#8fc6ea;color:var(--ink);font:15px/1.4 Sarabun,system-ui,sans-se
 #camTag i{width:9px;height:9px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 8px #ff3b3b;animation:rec 1s steps(2) infinite}
 @keyframes rec{50%{opacity:.2}}
 #inv{right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 12px);width:48px;height:48px;border-radius:50%;border:0;background:var(--glass);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff22}
-#inv:active{transform:scale(.94)}
+#inv:active,#camBtn:active{transform:scale(.94)}
+#camBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 58px);top:calc(env(safe-area-inset-top,0px) + 12px);height:48px;border-radius:99px;border:0;background:var(--gold);color:#3a2a00;display:flex;gap:7px;align-items:center;padding:0 16px 0 12px;font:600 15px Mitr,sans-serif;cursor:pointer;box-shadow:0 3px 0 #b8860b;white-space:nowrap}
+#camBtn:focus-visible{outline:2px solid #fff}
 #inv:focus-visible{outline:2px solid #fff}
 #toast{right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 68px);background:var(--glass);border-radius:12px;padding:6px 12px;font-size:14px;pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
 .thr{left:max(16px,env(safe-area-inset-left,0px));top:50%;transform:translateY(-42%);width:58px;padding:30px 0 40px;background:var(--glass);border-radius:20px;touch-action:none;cursor:ns-resize;box-shadow:inset 0 1px 0 #ffffff22}
@@ -73,6 +75,7 @@ body{background:#8fc6ea;color:var(--ink);font:15px/1.4 Sarabun,system-ui,sans-se
   <div class="score"><small>คะแนน</small><b id="sc">0</b><span>สูงสุด <span id="best">0</span></span></div>
   <div id="camTag"><i></i><span id="camName">กล้องหลังเครื่อง</span></div>
   <button id="inv" aria-label="สลับทิศลากขึ้นลง"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg></button>
+  <button id="camBtn" aria-label="เปลี่ยนกล้อง"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3a2a00" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>เปลี่ยนกล้อง</button>
   <div id="toast"></div>
   <div class="thr" id="thr"><div class="lbl">คันเร่ง</div><div class="track" id="track"><div class="ticks"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div><div class="pct" id="pct">70%</div></div>
   <div class="dial"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="58" fill="#071d33d9"/><circle cx="66" cy="66" r="46" fill="none" stroke="#ffffff22" stroke-width="10" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 66 66)" stroke-linecap="round"/><circle id="arc" cx="66" cy="66" r="46" fill="none" stroke="#ffd23f" stroke-width="10" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 66 66)" stroke-linecap="round"/></svg><div class="num" id="spd">0</div><div class="unit">กม./ชม.</div><div class="alt"><em>สูง</em><span id="alt">0</span> ม.</div></div>
@@ -187,6 +190,7 @@ addEventListener('resize',resize);resize();
 let toastT;
 function toast(s){$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,1600)}
 $('inv').addEventListener('click',()=>{S.inv=!S.inv;toast(S.inv?'ลากขึ้น = เชิดหัว':'ลากลง = เชิดหัว')});
+$('camBtn').addEventListener('click',()=>pickCam());
 $('menu').addEventListener('click',()=>{if(playing)return;playing=true;reset();$('menu').classList.add('off');pickCam(true)});
 
 // ---------- random TV cameras ----------
@@ -230,13 +234,12 @@ function step(dt){
   p.addScaledVector(v,dt);
   score+=sp*dt*0.05;
   const deg=aoa*57.3;
-  if(!inCobra&&deg>55&&sp<110){inCobra=true;score+=500;banner('คอบร้า!','+500');setCam(Math.random()<.5?'side':'front');camT=3}
+  if(!inCobra&&deg>55&&sp<110){inCobra=true;score+=500;banner('คอบร้า!','+500')}
   if(inCobra&&deg<25){inCobra=false;$('banner').classList.remove('on')}
   let hit=p.y<2.5;
   for(const d of mtn.d){if(d.clear)continue;const r=Math.hypot(p.x-d.wx,p.z-d.wz),top=d.h*(1-r/d.r);if(r<d.r&&p.y<top)hit=true}
   if(hit){p.y=Math.max(p.y,3);crashT=2;inCobra=false;banner('ชนแล้ว!','ได้ '+Math.floor(score)+' คะแนน',1800);
     if(score>S.best){S.best=Math.floor(score);try{localStorage.setItem('jetBest',S.best)}catch(e){}}}
-  camT-=dt;if(camT<=0)pickCam();
   const kmh=sp*3.6;$('spd').textContent=Math.round(kmh);$('arc').setAttribute('stroke-dasharray',`${Math.min(75,kmh/600*75)} 100`);
   $('alt').textContent=Math.round(p.y);$('sc').textContent=Math.floor(score);$('best').textContent=Math.max(S.best,Math.floor(score));
 }
