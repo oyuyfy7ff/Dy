@@ -114,15 +114,15 @@
     T.push(exZ([[0.85, 0.65], [1.35, 0.6], [1.35, 0.35], [0.85, 0.4]], 2.08, 2.38, sh(col, 0.85)));
     T.push(exZ([[-2.9, 1.05], [-2.35, 1.05], [-2.35, -1.05], [-2.9, -1.05]], 1.45, 2.05, wreck ? '#2a2622' : '#4d4a3a'));
     const tz = wreck ? 0.12 : 0, ta = ang + tAng;
-    const all = P.map((p) => Object.assign(xform(p, ang, x, y), { bias: p.bias }))
-      .concat(T.map((p) => xform(p, ta, x - 0.35 * cs, y - 0.35 * sn, tz)));
-    drawParts(c, all);
+    // ตัวถังก่อนเสมอ แล้วจึงป้อมปืน+ลำกล้อง (ป้อมตั้งอยู่บนตัวถัง ลำกล้องออกจากเกราะหุ้มโคนปืน)
+    drawParts(c, P.map((p) => Object.assign(xform(p, ang, x, y), { bias: p.bias })));
     // ล้อ/ข้อต่อสายพานส่วนที่โผล่ใต้กระโปรงข้าง
     for (const sd of [1.86, -1.86]) for (let k = 0; k < 14; k++) {
       const a = -3.3 + k * 0.5, wx = x + a * cs - sd * sn, wy = y + a * sn + sd * cs;
       const nside = [-sn * Math.sign(sd), cs * Math.sign(sd), 0]; if (dot(nside, V) <= 0) continue;
       const p0 = pr(wx, wy, 0.1), p1 = pr(wx, wy, 0.38); c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
     }
+    drawParts(c, T.map((p) => xform(p, ta, x - 0.35 * cs, y - 0.35 * sn, tz)));
     if (!wreck) { // เครื่องหมายฝ่าย
       const m = pr(x - 0.35 * cs - 1.6 * Math.cos(ta), y - 0.35 * sn - 1.6 * Math.sin(ta), 2.2);
       c.fillStyle = side ? '#c04a3a' : '#4a8ac0'; c.beginPath(); c.ellipse(m[0], m[1], 2.4, 1.2, 0, 0, 7); c.fill();
