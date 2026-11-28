@@ -67,7 +67,7 @@
   const ring = (r, n, a, b, rot) => Array.from({ length: n }, (_, k) => [a + r * Math.cos((k / n) * 6.283 + (rot || 0)), b + r * Math.sin((k / n) * 6.283 + (rot || 0))]);
   function xform(part, ang, tx, ty, tz, px, py) { const c = Math.cos(ang), s = Math.sin(ang); px = px || 0; py = py || 0; return { col: part.col, faces: part.faces.map((f) => f.map(([x, y, z]) => [tx + px + (x - px) * c - (y - py) * s, ty + py + (x - px) * s + (y - py) * c, z + (tz || 0)])), edge: part.edge }; }
   function drawParts(c, parts, opt) {
-    opt = opt || {};
+    opt = opt || {}; const tf = c.getTransform(), lw = 0.5 / (Math.hypot(tf.a, tf.b) || 1);
     const list = parts.map((p) => { let n = 0, sx = 0, sy = 0, sz = 0; for (const f of p.faces) for (const v of f) { sx += v[0]; sy += v[1]; sz += v[2]; n++; } const ce = [sx / n, sy / n, sz / n]; return { p, ce, d: dot(ce, V) + (p.bias || 0) }; });
     list.sort((a, b) => a.d - b.d);
     for (const { p, ce } of list) {
@@ -84,9 +84,56 @@
       for (const { f, n } of fs) {
         const lit = Math.max(0, dot(n, L)), k = 0.42 + 0.72 * lit + (n[2] > 0.9 ? 0.04 : 0);
         const col = sh(p.col, k);
-        poly(c, f.map((v) => pr(v[0], v[1], v[2])), col, opt.noEdge ? null : sh(p.col, k * 0.72), 0.5);
+        poly(c, f.map((v) => pr(v[0], v[1], v[2])), col, opt.noEdge ? null : sh(p.col, k * 0.72), lw);
       }
     }
+  }
+
+  // ---------------- อาวุธประจำกาย (แกน x = ท้ายพานท้าย→ปากลำกล้อง, z = ขึ้น, y = ซ้าย; หน่วยเมตร ความยาวจริง) ----------------
+  const box = (x0, x1, y0, y1, z0, z1, col) => exX([[y0, z0], [y1, z0], [y1, z1], [y0, z1]], x0, x1, col);
+  const tube = (x0, x1, r, col, n, cy, cz) => exX(ring(r, n || 8, cy || 0, cz || 0, 0.39), x0, x1, col);
+  const cone = (x0, x1, r0, r1, col, n) => prism(ring(r0, n || 8, 0, 0, 0.39).map(([y, z]) => [x0, y, z]), ring(r1, n || 8, 0, 0, 0.39).map(([y, z]) => [x1, y, z]), col);
+  // กล่องแนวตั้ง (ด้ามจับ/แม็กกาซีน) ปลายล่างเอียงได้
+  const vbox = (cx, z0, z1, dx, w, col, lean) => prism([[cx - dx / 2 + lean, -w, z0], [cx + dx / 2 + lean, -w, z0], [cx + dx / 2 + lean, w, z0], [cx - dx / 2 + lean, w, z0]], [[cx - dx / 2, -w, z1], [cx + dx / 2, -w, z1], [cx + dx / 2, w, z1], [cx - dx / 2, w, z1]], col);
+  const BLK = '#2c2d2c', BLK2 = '#1e1f1f', TAN = '#a28c60', OD = '#59633e', WOOD = '#7c4c2a', STEEL = '#3a3b3e', BAKE = '#7d3f1f', CAN = '#4f5a36';
+  const WEAPONS = {
+    m4: { name: 'ปืนเล็กยาวแบบสั้น (แบบ M4)', len: 0.84, ref: 'ยาว 0.84 ม. ลำกล้อง 0.36 ม.', parts: () => [
+      box(0, 0.06, -0.022, 0.022, -0.075, 0.035, BLK), box(0.06, 0.2, -0.018, 0.018, -0.05, 0.03, BLK), tube(0.18, 0.3, 0.015, BLK, 8, 0, 0.005),
+      box(0.28, 0.5, -0.017, 0.017, -0.035, 0.04, BLK), box(0.29, 0.49, -0.011, 0.011, 0.04, 0.052, BLK2), tube(0.33, 0.44, 0.021, BLK2, 8, 0, 0.078),
+      box(0.5, 0.68, -0.023, 0.023, -0.028, 0.034, BLK), tube(0.68, 0.84, 0.008, BLK2), box(0.665, 0.69, -0.007, 0.007, 0.03, 0.078, BLK2), tube(0.815, 0.84, 0.012, BLK2),
+      vbox(0.335, -0.13, -0.035, 0.03, 0.013, BLK, -0.03), vbox(0.43, -0.205, -0.035, 0.055, 0.012, TAN, 0.025)] },
+    m249: { name: 'ปืนกลเบา (แบบ M249)', len: 1.04, ref: 'ยาว 1.04 ม. กล่องกระสุน 200 นัด', parts: () => [
+      box(0, 0.06, -0.022, 0.022, -0.09, 0.03, BLK), box(0.06, 0.25, -0.018, 0.018, -0.06, 0.03, BLK),
+      box(0.24, 0.6, -0.03, 0.03, -0.05, 0.05, BLK), box(0.3, 0.58, -0.032, 0.032, 0.05, 0.07, BLK2), box(0.38, 0.53, 0.01, 0.1, -0.23, -0.045, OD),
+      box(0.6, 0.7, -0.026, 0.026, -0.04, 0.022, BLK), tube(0.7, 1.04, 0.011, BLK2), box(0.66, 0.77, -0.008, 0.008, 0.02, 0.075, BLK2), box(0.64, 0.79, -0.012, 0.012, 0.075, 0.088, BLK2),
+      tube(1.0, 1.04, 0.016, BLK2), box(0.78, 1.0, -0.014, 0.014, -0.035, -0.02, BLK2), vbox(0.31, -0.14, -0.05, 0.032, 0.014, BLK, -0.03)] },
+    at4: { name: 'เครื่องยิงจรวด 84 มม. (แบบ AT4)', len: 1.02, ref: 'ท่อยาว ~1.02 ม. ⌀ 84 มม.', parts: () => [
+      cone(0, 0.07, 0.052, 0.043, BLK2, 10), tube(0.07, 0.96, 0.043, OD, 10), tube(0.96, 1.02, 0.047, BLK2, 10), tube(0.3, 0.33, 0.045, '#b89c3c', 10),
+      box(0.55, 0.67, -0.012, 0.012, 0.042, 0.088, BLK2), vbox(0.47, -0.1, -0.04, 0.035, 0.016, BLK2, -0.02), box(0.25, 0.34, -0.02, 0.02, -0.075, -0.04, BLK2)] },
+    ak: { name: 'ปืนเล็กยาว (แบบ AK-74)', len: 0.943, ref: 'ยาว 0.94 ม. ลำกล้อง 0.42 ม. แม็กโค้ง', parts: () => {
+      const P = [box(0, 0.05, -0.02, 0.02, -0.095, 0.025, WOOD), exX([[-0.018, -0.07], [0.018, -0.07], [0.018, 0.025], [-0.018, 0.025]], 0.05, 0.26, WOOD),
+        box(0.25, 0.56, -0.02, 0.02, -0.035, 0.04, STEEL), box(0.27, 0.55, -0.017, 0.017, 0.04, 0.056, STEEL), box(0.5, 0.53, -0.008, 0.008, 0.055, 0.072, STEEL),
+        box(0.56, 0.76, -0.024, 0.024, -0.032, 0.028, WOOD), box(0.56, 0.74, -0.014, 0.014, 0.03, 0.056, WOOD), tube(0.74, 0.9, 0.009, STEEL),
+        box(0.79, 0.81, -0.006, 0.006, 0.01, 0.068, STEEL), tube(0.89, 0.943, 0.013, STEEL), vbox(0.31, -0.13, -0.035, 0.032, 0.014, WOOD, -0.035)];
+      const arc = [[0.45, -0.035], [0.468, -0.085], [0.495, -0.135], [0.535, -0.185], [0.585, -0.23]];
+      for (let i = 0; i < 4; i++) P.push(vbox(arc[i][0], arc[i + 1][1], arc[i][1], 0.058 - i * 0.002, 0.013, BAKE, arc[i + 1][0] - arc[i][0]));
+      return P; } },
+    pkm: { name: 'ปืนกลอเนกประสงค์ (แบบ PKM)', len: 1.17, ref: 'ยาว 1.17 ม. ลำกล้อง 0.66 ม.', parts: () => [
+      box(0, 0.05, -0.02, 0.02, -0.11, 0.03, WOOD), box(0.05, 0.25, -0.016, 0.016, 0.0, 0.03, WOOD), box(0.05, 0.23, -0.016, 0.016, -0.09, -0.06, WOOD),
+      box(0.24, 0.6, -0.028, 0.028, -0.05, 0.05, STEEL), box(0.28, 0.58, -0.03, 0.03, 0.05, 0.068, STEEL), box(0.36, 0.54, -0.042, 0.042, -0.25, -0.05, CAN),
+      tube(0.6, 1.12, 0.011, STEEL), tube(0.6, 1.0, 0.008, STEEL, 6, 0, -0.03), box(0.64, 0.75, -0.008, 0.008, 0.012, 0.07, STEEL), box(1.05, 1.07, -0.005, 0.005, 0.01, 0.065, STEEL),
+      cone(1.12, 1.17, 0.012, 0.018, STEEL), box(0.88, 1.08, -0.014, 0.014, -0.05, -0.038, STEEL), vbox(0.3, -0.13, -0.05, 0.032, 0.014, WOOD, -0.03)] },
+    rpg: { name: 'เครื่องยิงจรวด (แบบ RPG-7)', len: 1.43, ref: 'ท่อ 0.95 ม. + หัวรบ ⌀ 85 มม.', parts: () => [
+      cone(0, 0.13, 0.042, 0.022, STEEL, 10), tube(0.13, 0.95, 0.021, STEEL, 10), tube(0.36, 0.62, 0.03, WOOD, 10),
+      vbox(0.47, -0.13, -0.02, 0.03, 0.013, BLK2, -0.02), vbox(0.6, -0.11, -0.02, 0.03, 0.013, BLK2, 0.0), box(0.55, 0.67, 0.025, 0.06, -0.005, 0.05, BLK2),
+      tube(0.95, 1.06, 0.022, OD, 10), tube(1.06, 1.2, 0.0425, OD, 12), cone(1.2, 1.4, 0.0425, 0.009, OD, 12), tube(1.4, 1.43, 0.009, BLK2, 6)] },
+  };
+  // วางอาวุธในโลก: จุดตั้งต้น O (ท้ายอาวุธ) หันตามทิศ d
+  function drawWeapon(c, kind, O, d, opt) {
+    d = nrm(d); let s = [-d[1], d[0], 0]; const sl = Math.hypot(s[0], s[1]); s = sl > 1e-3 ? [s[0] / sl, s[1] / sl, 0] : [0, 1, 0];
+    const u = [d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]];
+    const parts = WEAPONS[kind].parts().map((p) => ({ col: p.col, faces: p.faces.map((f) => f.map(([x, y, z]) => [O[0] + d[0] * x + s[0] * y + u[0] * z, O[1] + d[1] * x + s[1] * y + u[1] * z, O[2] + d[2] * x + s[2] * y + u[2] * z])) }));
+    drawParts(c, parts, opt);
   }
 
   // ---------------- รถถังหลัก (สัดส่วนจริง: 7.9 x 3.66 ม. สูง ~2.4 ม.) ----------------
@@ -196,18 +243,26 @@
       c.fillStyle = sh(K.helm, 0.6); c.fillRect(H[0] - 3.1, H[1] - 1.2, 6.2, 1);
     } });
     // อาวุธ
+    const WK = side ? { rifle: 'ak', mg: 'pkm', at: 'rpg' } : { rifle: 'm4', mg: 'm249', at: 'at4' };
+    const Wp = (f, s2, z) => [x + f * cs - s2 * sn, y + f * sn + s2 * cs, z + z0];
+    const aimLauncher = role === 'at' && pose === 'kneel';
+    const held = aimLauncher ? WK.at : role === 'mg' ? WK.mg : WK.rifle;
     if (W.gA) {
-      const gw = role === 'mg' ? 2 : role === 'at' ? 2.6 : 1.4, gcol = role === 'at' ? '#3d4430' : '#1d1e1b';
       items.push({ d: dep('gA', 'gB') + 0.05, f: () => {
-        const A = P('gA'), B = P('gB'); c.strokeStyle = gcol; c.lineWidth = gw; c.lineCap = 'butt'; c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.stroke();
-        c.strokeStyle = 'rgba(200,200,180,0.35)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(A[0], A[1] - gw / 2); c.lineTo(B[0], B[1] - gw / 2); c.stroke();
-        if (role === 'mg' && lying) { const b = W.gB, p0 = pr(b[0] - cs * 0.12, b[1] - sn * 0.12, b[2]), p1 = pr(b[0] - cs * 0.1 - sn * 0.12, b[1] - sn * 0.1 + cs * 0.12, 0), p2 = pr(b[0] - cs * 0.1 + sn * 0.12, b[1] - sn * 0.1 - cs * 0.12, 0); c.strokeStyle = '#1d1e1b'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(p1[0], p1[1]); c.lineTo(p0[0], p0[1]); c.lineTo(p2[0], p2[1]); c.stroke(); }
+        const A = W.gA, B = W.gB, d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+        let O = A; if (aimLauncher) { const n = nrm(d), back = held === 'rpg' ? 0.5 : 0.45; O = [W.sR[0] - n[0] * back, W.sR[1] - n[1] * back, W.sR[2] + 0.07]; }
+        drawWeapon(c, held, O, d, { thin: 1 });
+        if (role === 'mg' && lying) { const L2 = WEAPONS[held].len * 0.86, n = nrm(d), b = [O[0] + n[0] * L2, O[1] + n[1] * L2, O[2] + n[2] * L2], p0 = pr(b[0], b[1], b[2] - 0.03), p1 = pr(b[0] + n[0] * 0.08 - sn * 0.14, b[1] + n[1] * 0.08 + cs * 0.14, z0), p2 = pr(b[0] + n[0] * 0.08 + sn * 0.14, b[1] + n[1] * 0.08 - cs * 0.14, z0); c.strokeStyle = '#1d1e1b'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(p1[0], p1[1]); c.lineTo(p0[0], p0[1]); c.lineTo(p2[0], p2[1]); c.stroke(); }
       } });
-      items.push({ d: dep('hF') + 0.06, f: () => { const A = P('hF'); c.fillStyle = '#b98a68'; c.fillRect(A[0] - 0.9, A[1] - 0.9, 1.8, 1.8); } });
-    } else if (pose === 'pull') { // ปืนสะพายหลัง
-      items.push({ d: tD + (facing ? -0.1 : 0.1), f: () => { const a = back('sL', 0.22, 0.1), b = back('hR', 0.22, -0.25); c.strokeStyle = '#1d1e1b'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } });
+      for (const hk of ['hF', 'hR2']) items.push({ d: dep(hk) + 0.06, f: () => { const A = P(hk); c.fillStyle = '#9b7458'; c.beginPath(); c.arc(A[0], A[1], 1.05, 0, 7); c.fill(); } });
     }
-    if (role === 'at' && pose !== 'kneel' && !lying) items.push({ d: tD + (facing ? -0.12 : 0.12), f: () => { const a = back('sR', 0.25, 0.35), b = back('hL', 0.25, -0.35); c.strokeStyle = '#3d4430'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } });
+    // อาวุธสะพายหลัง: ทหารลาก (ปืนเล็ก) / พลต่อสู้รถถังที่ไม่ได้เล็ง (เครื่องยิงจรวด)
+    const slung = pose === 'pull' ? WK.rifle : (role === 'at' && !aimLauncher && pose !== 'down') ? WK.at : null;
+    if (slung) items.push({ d: tD + (facing ? -0.12 : 0.12), f: () => {
+      if (lying) { drawWeapon(c, slung, Wp(-0.75, 0.05, 0.34), [cs, sn, 0.02]); return; }
+      const hz = J.hR[2], O = Wp(-0.24, -0.2, hz - 0.15), T = Wp(-0.22, 0.22, J.sL[2] + 0.2);
+      drawWeapon(c, slung, O, [T[0] - O[0], T[1] - O[1], T[2] - O[2]]);
+    } });
     items.sort((a, b) => a.d - b.d); items.forEach((it) => it.f());
     if (pose === 'down') { const H = P('hd'); c.fillStyle = 'rgba(120,20,15,0.55)'; c.beginPath(); c.ellipse(H[0] - 6, H[1] + 2, 4, 2, 0, 0, 7); c.fill(); }
     if (extra.mark) { const H = P('hd'); c.fillStyle = '#e83a30'; c.fillRect(H[0] - 1, H[1] - 12, 2, 6); c.fillRect(H[0] - 3, H[1] - 10, 6, 2); }
@@ -495,20 +550,34 @@
   const SECTIONS = [];
   let no = 0;
   const sec = (t) => { SECTIONS.push({ t, items: [] }); };
-  const add = (name, note, w, h, cx, cy, fn) => SECTIONS[SECTIONS.length - 1].items.push({ no: ++no, name, note, w, h, cx, cy, fn });
-  const fa0 = 0.55; // หันเฉียงให้เห็นทั้งหน้าและข้าง
-  for (const side of [0, 1]) {
-    sec(side ? 'ทหารฝ่ายศัตรู (เครื่องแบบสีทราย)' : 'ทหารฝ่ายเรา (เครื่องแบบเขียวมะกอก)');
-    add('ไรเฟิล ยืนเล็ง', 'สูง 1.8 ม.', 70, 76, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'stand', 'rifle'));
-    add('ไรเฟิล คุกเข่า', 'หลังที่กำบังเตี้ย', 70, 76, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'kneel', 'rifle'));
-    add('ไรเฟิล หมอบราบ', 'ถูกกดดัน/ไม่มีที่กำบัง', 70, 76, -0.2, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'prone', 'rifle'));
-    add('พลปืนกล หมอบตั้งขาทราย', 'ปืนกลมีขาทราย', 70, 76, -0.2, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'prone', 'mg'));
-    add('พลต่อสู้รถถัง ประทับบ่า', 'เครื่องยิงจรวด', 70, 76, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'kneel', 'at'));
-    add('บาดเจ็บ', 'นอนหงาย รอคนลาก', 70, 76, -0.2, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'down', 'rifle', { mark: 1 }));
-    add('ลากคนเจ็บ', 'เพื่อนในหมู่ลากไปที่ปลอดภัย', 90, 76, 0.2, 0.2, (c) => { soldier(c, -0.4, 0.3, fa0 + Math.PI, side, 'down', 'rifle', { mark: 1 }); soldier(c, 0.85, 0.85, fa0 + Math.PI, side, 'pull', 'rifle'); });
+  const add = (name, note, w, h, cx, cy, fn, z, bg) => SECTIONS[SECTIONS.length - 1].items.push({ no: ++no, name, note, w, h, cx, cy, fn, z, bg });
+  const fa0 = -0.35; // หันขวาเฉียงเข้ากล้อง เห็นปืนด้านข้าง
+  sec('อาวุธประจำกาย (โมเดลแยก ความยาวจริง ขยาย ~9 เท่า)');
+  for (const k of ['m4', 'm249', 'at4', 'ak', 'pkm', 'rpg']) {
+    const W0 = WEAPONS[k], L0 = W0.len;
+    add(W0.name, W0.ref + (k === 'm4' || k === 'm249' || k === 'at4' ? ' · ฝ่ายเรา' : ' · ฝ่ายศัตรู'), 300, 120, 0, 0, (c) => {
+      const d = nrm([1, -1, 0.04]), O = [-d[0] * L0 / 2, -d[1] * L0 / 2, 0];
+      const sp = pr(0.1, 0.1, 0); blob(c, sp[0], sp[1] + 3, L0 * 11, 1.2, 0.35, 2);
+      drawWeapon(c, k, O, d);
+    }, 8.5 / Math.max(1, L0), 'plain');
   }
-  sec('หันได้ทุกทิศ (8 ทิศ ตัวอย่างฝ่ายเรา)');
-  add('ยืนเล็ง 8 ทิศ', 'โมเดลเดียวกัน หมุนตามทิศที่หัน', 260, 70, 0, 0, (c) => { for (let k = 0; k < 8; k++) soldier(c, -5.4 + k * 1.55, -(-5.4 + k * 1.55) * 0 + 5.4 - k * 1.55, (k / 8) * 6.283, 0, 'stand', 'rifle'); });
+  for (const side of [0, 1]) {
+    sec(side ? 'ทหารฝ่ายศัตรู (เครื่องแบบสีทราย · AK / PKM / RPG) — ขยาย 3 เท่า' : 'ทหารฝ่ายเรา (เครื่องแบบเขียวมะกอก · M4 / M249 / AT4) — ขยาย 3 เท่า');
+    const Z = 3;
+    add('ไรเฟิล ยืนเล็ง', 'สูง 1.8 ม.', 150, 170, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'stand', 'rifle'), Z);
+    add('ไรเฟิล คุกเข่า', 'หลังที่กำบังเตี้ย', 150, 170, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'kneel', 'rifle'), Z);
+    add('ไรเฟิล หมอบราบ', 'ถูกกดดัน/ไม่มีที่กำบัง', 200, 170, -0.55, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'prone', 'rifle'), Z);
+    add('พลปืนกล หมอบตั้งขาทราย', '', 200, 170, -0.45, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'prone', 'mg'), Z);
+    add('พลปืนกล ยืน', '', 150, 170, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'stand', 'mg'), Z);
+    add('พลต่อสู้รถถัง ประทับบ่า', '', 150, 170, 0, 0, (c) => soldier(c, 0, 0, fa0, side, 'kneel', 'at'), Z);
+    add('พลต่อสู้รถถัง เดิน', 'จรวดสะพายหลัง ถือปืนเล็ก', 150, 170, 0, 0, (c) => soldier(c, 0, 0, fa0 + 2.4, side, 'stand', 'at'), Z);
+    add('บาดเจ็บ', 'นอนหงาย รอคนลาก', 200, 170, -0.55, -0.2, (c) => soldier(c, 0, 0, fa0, side, 'down', 'rifle', { mark: 1 }), Z);
+    add('ลากคนเจ็บ', 'ปืนสะพายหลัง', 190, 170, 0.25, 0.25, (c) => { soldier(c, -0.4, 0.3, fa0 + Math.PI, side, 'down', 'rifle', { mark: 1 }); soldier(c, 0.85, 0.85, fa0 + Math.PI, side, 'pull', 'rifle'); }, Z);
+  }
+  sec('หันได้ทุกทิศ (8 ทิศ ตัวอย่างฝ่ายเรา) — ขยาย 2 เท่า');
+  add('ยืนเล็ง 8 ทิศ', 'โมเดลเดียวกัน หมุนตามทิศที่หัน', 520, 110, 0, 0, (c) => { for (let k = 0; k < 8; k++) { const o = -3.15 + k * 0.9; soldier(c, o, -o, (k / 8) * 6.283, 0, 'stand', 'rifle'); } }, 2);
+  sec('ขนาดจริงในเกม (ไม่ขยาย แสดงแบบพิกเซล 2 เท่า)');
+  add('หมู่ทหาร ฝ่ายเรา / ฝ่ายศัตรู', 'ขนาดที่จะเห็นตอนเล่นจริง', 260, 90, 0, 0, (c) => { const rl = ['rifle', 'mg', 'rifle', 'at']; for (let k = 0; k < 4; k++) { soldier(c, -2.2 + k * 1.1, 1.5 - k * 0.3, fa0, 0, k === 1 ? 'prone' : 'kneel', rl[k]); soldier(c, 0.6 + k * 1.1, -1.8 - k * 0.3, fa0 + Math.PI, 1, k === 1 ? 'prone' : 'stand', rl[k]); } });
   sec('ยานเกราะ');
   add('รถถังหลัก ฝ่ายเรา', 'ตัวถัง 7.9×3.7 ม. ลำกล้องยื่น ~1.9 ม. ป้อมหมุนได้', 190, 120, 0.6, 0.6, (c) => tank(c, 0, 0, 0.35, -0.55, 0, false));
   add('รถถังหลัก ฝ่ายศัตรู', 'สีทราย', 190, 120, 0.6, 0.6, (c) => tank(c, 0, 0, 2.6, 0.4, 1, false));
@@ -533,19 +602,22 @@
   add('ธงจุดยึด ว่าง / เรา / ศัตรู', '', 170, 100, 0, 0, (c) => { flag(c, -2.5, 1.5, -1, 'A', 0); flag(c, 0, 0, 0, 'B', 1); flag(c, 2.5, -1.5, 1, 'C', 2); });
 
   function card(it) {
-    const cv = document.createElement('canvas'); cv.width = it.w; cv.height = it.h; cv.style.width = it.w * 2 + 'px';
-    const c = cv.getContext('2d');
-    OX = it.w / 2 - (it.cx - it.cy) * 16; OY = it.h * 0.72 - (it.cx + it.cy) * 8;
-    // พื้นหญ้าขนาดเล็ก
-    const im = c.createImageData(it.w, it.h), d = im.data;
-    for (let py = 0; py < it.h; py++) for (let px = 0; px < it.w; px++) {
-      const a = (px - OX) / 16, b = (py - OY) / 8, x = (a + b) / 2, y = (b - a) / 2, t = fbm(x * 0.2, y * 0.2, it.no), g = (hash2(px, py, it.no) - 0.5) * 20;
-      const col = mixc([88, 112, 56], [122, 140, 74], t), i = (py * it.w + px) * 4; d[i] = col[0] + g; d[i + 1] = col[1] + g; d[i + 2] = col[2] + g; d[i + 3] = 255;
+    const zoom = it.z || 0, D = zoom ? 2 : 1, cv = document.createElement('canvas');
+    cv.width = it.w * D; cv.height = it.h * D; cv.style.width = (zoom ? it.w : it.w * 2) + 'px';
+    if (zoom) cv.style.imageRendering = 'auto';
+    const c = cv.getContext('2d'), k = zoom ? zoom * D : 1, tx = cv.width / 2, ty = cv.height * (it.bg === 'plain' ? 0.55 : 0.72);
+    OX = -(it.cx - it.cy) * 16; OY = -(it.cx + it.cy) * 8;
+    const im = c.createImageData(cv.width, cv.height), d = im.data;
+    for (let py = 0; py < cv.height; py++) for (let px = 0; px < cv.width; px++) {
+      const u = (px - tx) / k, v = (py - ty) / k, a = (u - OX) / 16, b = (v - OY) / 8, x = (a + b) / 2, y = (b - a) / 2;
+      const g = (hash2(px, py, it.no) - 0.5) * 16, i = (py * cv.width + px) * 4;
+      const col = it.bg === 'plain' ? mixc([52, 60, 70], [38, 45, 54], py / cv.height) : mixc([88, 112, 56], [122, 140, 74], fbm(x * 0.2, y * 0.2, it.no));
+      d[i] = col[0] + g; d[i + 1] = col[1] + g; d[i + 2] = col[2] + g; d[i + 3] = 255;
     }
     c.putImageData(im, 0, 0);
-    it.fn(c); grain(c, 6, it.no);
-    // ถ้ามีทหาร ใส่มุมขยายอีก 3 เท่าเพื่อดูรายละเอียด
-    const el = document.createElement('div'); el.className = 'card'; el.style.width = it.w * 2 + 'px'; el.appendChild(cv);
+    c.setTransform(k, 0, 0, k, tx, ty); it.fn(c); c.setTransform(1, 0, 0, 1, 0, 0);
+    grain(c, zoom ? 4 : 6, it.no);
+    const el = document.createElement('div'); el.className = 'card'; el.style.width = cv.style.width; el.appendChild(cv);
     const t = document.createElement('div'); t.innerHTML = `<b>${it.no}</b>${it.name}${it.note ? `<small>${it.note}</small>` : ''}`; el.appendChild(t);
     return el;
   }
