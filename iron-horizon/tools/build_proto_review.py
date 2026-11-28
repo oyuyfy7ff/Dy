@@ -6,7 +6,7 @@
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = open(os.path.join(ROOT, 'proto', 'Skirmish.html'), encoding='utf-8').read()
+src = open(os.path.join(ROOT, 'proto', 'skirmish.src.html'), encoding='utf-8').read()
 
 STYLE = """
 <style>

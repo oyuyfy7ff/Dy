@@ -1,0 +1,1431 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Iron Horizon — ต้นแบบสนามรบ</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1118; overflow: hidden; color: #eaf1f8;
+    font-family: system-ui, "Noto Sans Thai", Tahoma, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas#c { display: block; width: 100vw; height: 100vh; }
+  .panel { background: rgba(10,16,24,.84); border: 1px solid rgba(148,178,210,.25); border-radius: 12px; }
+  #top { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  .tk { display: flex; align-items: center; gap: 5px; }
+  .bar { width: 70px; height: 8px; background: #1e2a36; border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  #flags { display: flex; gap: 4px; }
+  #flags span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; border: 2px solid rgba(255,255,255,.25); }
+  #cp { color: #ffb547; font-weight: 700; }
+  #squads { position: fixed; left: 8px; top: 54px; display: flex; flex-direction: column; gap: 5px; max-height: calc(100vh - 140px); overflow: auto; }
+  .sq { padding: 5px 8px; font-size: 12px; min-width: 104px; cursor: pointer; }
+  .sq.sel { border-color: #ffb547; box-shadow: 0 0 0 1px #ffb547; }
+  .sq .st { color: #8ea2b7; font-size: 11px; }
+  .sq .m { height: 4px; background: #1e2a36; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .sq .m i { display: block; height: 100%; }
+  #bot { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; }
+  button { font: inherit; font-size: 13px; color: #eaf1f8; background: rgba(22,32,44,.94); border: 1px solid rgba(148,178,210,.3); border-radius: 10px; padding: 8px 11px; min-height: 40px; cursor: pointer; }
+  button.on { border-color: #ffb547; color: #ffb547; }
+  button:disabled { opacity: .4; }
+  #top button { min-height: 30px; padding: 3px 9px; }
+  .ov { position: fixed; inset: 0; display: none; place-items: center; background: rgba(5,9,14,.6); }
+  .ov .box { max-width: 460px; margin: 16px; padding: 18px 20px; font-size: 14px; line-height: 1.6; }
+  .ov h2 { margin: 0 0 8px; color: #ffb547; font-size: 20px; }
+  .ov ul { margin: 6px 0 12px; padding-left: 18px; }
+  #dbg { position: fixed; right: 8px; top: 54px; font: 11px monospace; color: #8ea2b7; padding: 4px 6px; white-space: pre; pointer-events: none; }
+  #hint { position: fixed; bottom: 58px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #ffb547; text-shadow: 0 1px 3px #000; pointer-events: none; white-space: nowrap; }
+  @media (max-width: 640px) {
+    #top { top: 4px; gap: 5px; padding: 4px 6px; font-size: 11px; max-width: calc(100vw - 8px); }
+    .bar { width: 34px; }
+    #flags span { width: 18px; height: 18px; font-size: 10px; }
+    #top button { min-height: 26px; padding: 2px 6px; }
+    #dbg { display: none; }
+    #squads { top: 42px; left: 4px; right: 4px; flex-direction: row; overflow-x: auto; max-height: none; }
+    .sq { min-width: 78px; padding: 3px 6px; font-size: 11px; flex: 0 0 auto; }
+    #bot { bottom: 6px; gap: 4px; }
+    #bot button { padding: 6px 8px; font-size: 12px; }
+    #hint { bottom: 104px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top" class="panel">
+  <div class="tk"><b style="color:#7cc0ff">เรา</b><div class="bar"><i id="t0" style="background:#5fb4ff"></i></div><span id="t0n"></span></div>
+  <div id="flags"></div>
+  <div class="tk"><span id="t1n"></span><div class="bar"><i id="t1" style="background:#ff6a5a"></i></div><b style="color:#ff8a7a">ศัตรู</b></div>
+  <span>แต้ม <span id="cp">0</span></span>
+  <button id="bPause">⏸</button><button id="bSpeed">x1</button><button id="bHelp">?</button>
+</div>
+<div id="squads"></div>
+<div id="hint"></div>
+<div id="bot">
+  <button id="bSquad">+ หมู่ทหาร (120)</button>
+  <button id="bTank">+ รถถัง (350)</button>
+  <button id="bDig">⛏ ขุดสนามเพลาะ</button>
+  <button id="bRetreat">↩ ถอย</button>
+  <button id="bAll">เลือกทั้งหมด</button>
+</div>
+<div id="dbg" class="panel"></div>
+<div id="help" class="ov"><div class="box panel">
+  <h2>ต้นแบบสนามรบ</h2>
+  ยึดธง A B C ไว้ให้มากกว่าศัตรู แต้มศัตรูจะลดลงเรื่อยๆ จนหมด
+  <ul>
+    <li>แตะทหารหรือการ์ดด้านซ้ายเพื่อเลือกหมู่ แล้วแตะพื้นเพื่อสั่งเดิน (คอมคลิกขวาก็ได้)</li>
+    <li>ทหารหาที่กำบังเอง: กระสอบทราย กำแพง หิน ซากตึก หลุมระเบิด สนามเพลาะ</li>
+    <li>ยิงใส่กันแล้วถูกกดดัน (!) จะหมอบและยิงแม่นน้อยลง ถ้าขวัญหมดจะถอยเอง</li>
+    <li>คนเจ็บ (✚) เพื่อนในหมู่จะลากไปที่ปลอดภัยแล้วปฐมพยาบาลให้</li>
+    <li>⛏ เลือกหมู่ → กดขุด → แตะพื้น ทหารจะขุดสนามเพลาะเป็นแนว</li>
+    <li>ใช้แต้มสั่งการเรียกกำลังเสริม · ลากเพื่อเลื่อนจอ · ถ่างสองนิ้ว/ล้อเมาส์เพื่อซูม</li>
+  </ul>
+  <button id="bStart">เริ่ม</button>
+</div></div>
+<div id="load" class="ov" style="display:grid"><div class="box panel" style="text-align:center">กำลังโหลดภาพ…</div></div>
+<div id="end" class="ov"><div class="box panel" style="text-align:center">
+  <h2 id="endT"></h2><div id="endS" style="margin-bottom:12px"></div>
+  <button id="bRestart">เริ่มใหม่</button>
+</div></div>
+<script>window.SKSPR = /*SKSPR*/null;</script>
+<script>window.HOUSEKIT = /*HOUSEKIT*/null;</script>
+<script>/*HOUSE_DAMAGE*/</script>
+<script>/*HOUSE_RENDER*/</script>
+<script>
+(function () {
+  'use strict';
+  // =====================================================================
+  //  ระบบจำลอง (deterministic: ใช้ rnd(G) เท่านั้น สเต็ปคงที่ 0.1 วินาที)
+  // =====================================================================
+  const STEP = 0.1, N = 48;
+  const NONE = 0, BAG = 1, WALL = 2, HOUSE = 3, TREE = 4, ROCK = 5, RUBBLE = 6, WRECK = 7;
+  // ตัวคูณโอกาสโดนยิงเมื่อมีของชนิดนี้คั่นระหว่างเรากับคนยิง (น้อย = กำบังดี)
+  const COVER = [1, 0.3, 0.22, 0.15, 0.55, 0.35, 0.5, 0.25];
+  const WEAP = {
+    rifle: { range: 15, cd: [1.0, 1.6], dmg: [30, 45], acc: 0.5, sup: 0.1 },
+    mg: { range: 17, cd: [0.16, 0.22], burst: 7, rest: [1.4, 2.0], dmg: [24, 34], acc: 0.2, sup: 0.2 },
+    at: { range: 12, cd: [1.2, 1.8], dmg: [22, 30], acc: 0.35, sup: 0.06, rr: 13 },
+    tmg: { range: 15, cd: [0.16, 0.2], dmg: [24, 32], acc: 0.18, sup: 0.25 },
+  };
+  const COST = { squad: 120, tank: 350 };
+  const SPAWN = [[N / 2, N - 2.5], [N / 2, 2.5]];
+  const hyp = Math.hypot;
+  const inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+  const idx = (x, y) => (y | 0) * N + (x | 0);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+  function rnd(G) {
+    G.rs = (G.rs + 0x6d2b79f5) | 0;
+    let t = Math.imul(G.rs ^ (G.rs >>> 15), 1 | G.rs);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const rr = (G, a, b) => a + rnd(G) * (b - a);
+  function hash2(x, y, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+  function vnoise(x, y, s) {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy, s), b = hash2(ix + 1, iy, s), c = hash2(ix, iy + 1, s), d = hash2(ix + 1, iy + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+
+  // ---------- ทางเดิน ----------
+  function infCost(G, i) {
+    if (G.terr[i] === 3) return Infinity;
+    const o = G.obj[i];
+    if (o === WALL || o === HOUSE || o === TREE) return Infinity;
+    if (o === BAG || o === ROCK || o === WRECK) return 3.2; // ปีนข้าม
+    if (o === RUBBLE) return 1.8;
+    return G.trench[i] ? 1.3 : 1;
+  }
+  function tankCost(G, i) {
+    if (G.terr[i] === 3) return Infinity;
+    const o = G.obj[i];
+    if (o === HOUSE || o === ROCK || o === WRECK) return Infinity;
+    const x = i % N, y = (i / N) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) return Infinity;
+      const oo = G.obj[ny * N + nx]; if (oo === HOUSE || G.terr[ny * N + nx] === 3) return Infinity;
+    }
+    if (o === WALL) return 3; if (o === TREE) return 2.5; if (o === BAG) return 1.5; if (o === RUBBLE) return 1.6;
+    return G.trench[i] ? 2 : 1;
+  }
+  const canStand = (G, x, y) => inb(x, y) && infCost(G, idx(x, y)) < Infinity;
+
+  class Heap {
+    constructor() { this.k = []; this.v = []; }
+    get size() { return this.k.length; }
+    push(key, val) { const k = this.k, v = this.v; let i = k.length; k.push(key); v.push(val); while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; } k[i] = key; v[i] = val; }
+    pop() { const k = this.k, v = this.v, top = v[0], lk = k.pop(), lv = v.pop(); const n = k.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && k[c + 1] < k[c]) c++; if (k[c] >= lk) break; k[i] = k[c]; v[i] = v[c]; i = c; } k[i] = lk; v[i] = lv; } return top; }
+  }
+  function findPath(G, sx, sy, tx, ty, cost) {
+    if (!inb(sx, sy)) return null;
+    tx = clamp(tx, 0, N - 0.01); ty = clamp(ty, 0, N - 0.01);
+    const s = idx(sx, sy); let goal = idx(tx, ty);
+    if (cost(G, goal) === Infinity) { // หาช่องว่างใกล้ที่สุด
+      let best = -1, bd = 1e9; const gx = tx | 0, gy = ty | 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const x = gx + dx, y = gy + dy; if (!inb(x, y)) continue; const i = y * N + x;
+        if (cost(G, i) === Infinity) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; }
+      }
+      if (best < 0) return null; goal = best;
+    }
+    if (goal === s) return [];
+    const g = new Float32Array(N * N).fill(Infinity), came = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
+    const h = new Heap(); g[s] = 0; h.push(0, s);
+    const gx = goal % N, gy = (goal / N) | 0; let n = 0, found = false;
+    while (h.size && n++ < 5000) {
+      const c = h.pop(); if (closed[c]) continue; closed[c] = 1;
+      if (c === goal) { found = true; break; }
+      const cx = c % N, cy = (c / N) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue; const x = cx + dx, y = cy + dy; if (!inb(x, y)) continue;
+        const i = y * N + x; if (closed[i]) continue;
+        const k = cost(G, i); if (k === Infinity) continue;
+        if (dx && dy && (cost(G, cy * N + x) === Infinity || cost(G, y * N + cx) === Infinity)) continue;
+        const ng = g[c] + k * (dx && dy ? 1.4142 : 1);
+        if (ng < g[i]) { g[i] = ng; came[i] = c; const ddx = Math.abs(x - gx), ddy = Math.abs(y - gy); h.push(ng + Math.max(ddx, ddy) + 0.4142 * Math.min(ddx, ddy), i); }
+      }
+    }
+    if (!found) return null;
+    const out = []; for (let c = goal; c !== s; c = came[c]) out.push([(c % N) + 0.5, ((c / N) | 0) + 0.5]);
+    return out.reverse();
+  }
+
+  // ---------- ที่กำบังและแนวสายตา ----------
+  function coverAt(G, x, y, dx, dy) {
+    if (!inb(x, y)) return 1;
+    const i = idx(x, y); let m = 1;
+    if (G.trench[i]) m = 0.2; else if (G.crater[i]) m = 0.55;
+    if (G.obj[i] === RUBBLE) m = Math.min(m, 0.5);
+    if (dx || dy) for (const k of [0.6, 1.1]) {
+      const ax = x + dx * k, ay = y + dy * k; if (!inb(ax, ay)) continue;
+      const j = idx(ax, ay); if (j === i) continue;
+      const c = COVER[G.obj[j]]; if (c < m) m = c;
+    }
+    return m;
+  }
+  function los(G, ax, ay, bx, by) {
+    const d = hyp(bx - ax, by - ay), n = Math.ceil(d / 0.35); let trees = 0, last = -1;
+    for (let s = 1; s < n; s++) {
+      const t = s / n, da = t * d; if (da < 0.8 || d - da < 0.8) continue;
+      const i = idx(ax + (bx - ax) * t, ay + (by - ay) * t); if (i === last) continue; last = i;
+      const o = G.obj[i]; if (o === HOUSE) return false; if (o === TREE && ++trees >= 3) return false;
+    }
+    return true;
+  }
+
+  // ---------- สร้างหน่วย ----------
+  function addInf(G, side, sq, x, y, role) {
+    const u = { id: G.nid++, k: 'inf', side, sq, role, x, y, px: x, py: y, hp: 100, st: 'ok', stance: 'stand', fa: side ? Math.PI / 2 : -Math.PI / 2,
+      sup: 0, cd: rnd(G), gcd: 6 + rnd(G) * 6, rk: 0, scan: rnd(G) * 0.5, tgt: -1, mode: 'settle', path: null, pi: 0, gx: x, gy: y,
+      moving: false, dive: 0, dvx: 0, dvy: 0, bleed: 0, dragBy: -1, rescuer: -1, resc: -1, treat: 0, coverT: 0, vt: 0, cov: 1, shots: 0, ri: -1, dg: -1 };
+    G.units.push(u); G.um[u.id] = u; return u;
+  }
+  function addSquad(G, side, x, y) {
+    const sq = { id: G.nid++, side, name: 'หมู่ ' + (++G.sqn[side]), mem: [], mode: 'hold', ox: x, oy: y, morale: 1, tx: 0, ty: 0, tt: -99, aiT: 0, tp: -1, dug: 0 };
+    const roles = ['rifle', 'rifle', 'mg', 'rifle', 'at', 'rifle'];
+    roles.forEach((r, k) => {
+      let px = x + Math.cos(k * 1.05) * 1.2, py = y + Math.sin(k * 1.05) * 0.8;
+      if (!canStand(G, px, py)) { px = x; py = y; }
+      sq.mem.push(addInf(G, side, sq.id, px, py, r).id);
+    });
+    G.sqs.push(sq); G.sqm[sq.id] = sq; return sq;
+  }
+  function addTank(G, side, x, y) {
+    const t = { id: G.nid++, k: 'tank', side, x, y, px: x, py: y, a: side ? Math.PI / 2 : -Math.PI / 2, ta: 0, pa: 0, pta: 0, hp: 700, max: 700,
+      path: null, pi: 0, cd: 2, mgcd: 0, mgb: 0, scan: 0, tgt: -1, moving: false };
+    t.ta = t.pa = t.pta = t.a;
+    G.units.push(t); G.um[t.id] = t; return t;
+  }
+
+  // ---------- สร้างแผนที่ ----------
+  function genMap(G) {
+    const S = G.seed, r = () => rnd(G);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const n = vnoise(x * 0.13, y * 0.13, S) * 0.65 + vnoise(x * 0.4, y * 0.4, S + 3) * 0.35;
+      if (n > 0.64) G.terr[y * N + x] = 1;
+    }
+    // ถนนลูกรังคดเคี้ยว
+    const ph = r() * 6, ph2 = r() * 6, road1 = [], road2 = [];
+    for (let y = N + 1; y >= -1; y -= 0.5) road1.push([N / 2 + Math.sin(y * 0.11 + ph) * 4 + (vnoise(0, y * 0.2, S + 9) - 0.5) * 3, y]);
+    for (let x = -1; x <= N + 1; x += 0.5) road2.push([x, N / 2 + 1 + Math.sin(x * 0.09 + ph2) * 5]);
+    G.roads = [road1, road2];
+    for (const rd of G.roads) for (const [px, py] of rd)
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = Math.floor(px + dx * 0.5), y = Math.floor(py + dy * 0.5); if (inb(x, y)) G.terr[y * N + x] = 2;
+      }
+    const far = (x, y, d) => hyp(x - SPAWN[0][0], y - SPAWN[0][1]) > d && hyp(x - SPAWN[1][0], y - SPAWN[1][1]) > d;
+    const nearPt = (x, y, d) => G.pts.some((p) => hyp(x + 0.5 - p.x, y + 0.5 - p.y) < d);
+    // บ่อน้ำ
+    for (let tries = 0; tries < 20; tries++) {
+      const cx = 6 + r() * (N - 12), cy = 10 + r() * (N - 20), rad = 1.8 + r() * 1.4;
+      if (nearPt(cx, cy, rad + 5) || !far(cx, cy, rad + 8)) continue;
+      let bad = false;
+      for (let y = 0; y < N && !bad; y++) for (let x = 0; x < N; x++) if (G.terr[y * N + x] === 2 && hyp(x + 0.5 - cx, y + 0.5 - cy) < rad + 2) { bad = true; break; }
+      if (bad) continue;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const d = hyp(x + 0.5 - cx, (y + 0.5 - cy) * 1.2) / rad + (vnoise(x * 0.6, y * 0.6, S + 5) - 0.5) * 0.5;
+        if (d < 1) G.terr[y * N + x] = 3;
+      }
+      break;
+    }
+    const empty = (x, y) => inb(x, y) && G.obj[y * N + x] === NONE && G.terr[y * N + x] < 2;
+    // หมู่บ้านรอบจุดกลาง
+    const B = G.pts[1];
+    // บ้านขนาดจริง (ภาพจากโมเดล 3 มิติ): แบบกระเบื้อง 8.5x5.4 ม. / แบบแผ่นลอน 9x6 ม. + ระเบียงหน้าบ้าน 2 ม. = กินที่ 5x4 ช่อง
+    for (let tries = 0, made = 0; tries < 260 && made < 5; tries++) {
+      const w = 5, d = 4, type = r() < 0.5 ? 'tile' : 'asb';
+      const x0 = Math.floor(B.x - 13 + r() * 22), y0 = Math.floor(B.y - 12 + r() * 20);
+      let ok = true;
+      for (let y = y0 - 2; y <= y0 + d + 1 && ok; y++) for (let x = x0 - 2; x <= x0 + w + 1; x++) {
+        if (!inb(x, y) || G.terr[y * N + x] >= 2 || G.obj[y * N + x] !== NONE) { ok = false; break; }
+        if (hyp(x + 0.5 - B.x, y + 0.5 - B.y) < 3.2) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const h = { id: G.houses.length, x: x0, y: y0, w, d, hp: 900, max: 900, alive: true, col: (r() * 4) | 0, type };
+      G.houses.push(h);
+      // ตัวบ้าน 5x3 ช่อง + ระเบียง 2 ช่องด้านหน้า (แกน +y) ตรงประตู
+      for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) { if (y === y0 + 3 && (x < x0 + 1 || x > x0 + 2)) continue; G.obj[y * N + x] = HOUSE; G.hid[y * N + x] = h.id; }
+      made++;
+    }
+    // กำแพงหิน/รั้ว
+    for (let k = 0; k < 9; k++) {
+      let x = (r() * N) | 0, y = (4 + r() * (N - 8)) | 0; const dir = r() < 0.5 ? 0 : 1, len = 3 + ((r() * 5) | 0);
+      for (let s = 0; s < len; s++) {
+        if (empty(x, y) && far(x, y, 5) && !nearPt(x, y, 1.6)) { const i = y * N + x; G.obj[i] = WALL; G.odir[i] = dir; G.ohp[i] = 90; }
+        if (dir === 0) x++; else y++;
+      }
+    }
+    // ป่า (ไม่ขึ้นชิดบ้าน: เว้นลาน 3 ช่องรอบบ้าน)
+    const nearHouse = (x, y) => G.houses.some((h) => x >= h.x - 3 && x < h.x + h.w + 3 && y >= h.y - 3 && y < h.y + h.d + 3);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (nearHouse(x, y)) continue;
+      const f = vnoise(x * 0.16, y * 0.16, S + 21);
+      if (f > 0.63 && r() < 0.6 && empty(x, y) && far(x, y, 5) && !nearPt(x, y, 3.2)) G.obj[y * N + x] = TREE;
+      else if (r() < 0.012 && empty(x, y) && far(x, y, 4) && !nearPt(x, y, 2)) G.obj[y * N + x] = TREE;
+      else if (r() < 0.01 && empty(x, y) && far(x, y, 4) && !nearPt(x, y, 2)) G.obj[y * N + x] = ROCK;
+    }
+    // แนวกระสอบทรายรอบจุดยึด
+    for (const p of G.pts) for (let k = 0; k < 3; k++) {
+      const a = r() * Math.PI * 2, rad = 2.6 + r() * 1.2; const dir = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? 1 : 0;
+      let x = Math.floor(p.x + Math.cos(a) * rad), y = Math.floor(p.y + Math.sin(a) * rad);
+      if (dir === 0) x -= 1; else y -= 1;
+      for (let s = 0; s < 3; s++) { const xx = dir === 0 ? x + s : x, yy = dir === 0 ? y : y + s; if (inb(xx, yy) && G.terr[yy * N + xx] !== 3 && G.obj[yy * N + xx] === NONE) { G.obj[yy * N + xx] = BAG; G.odir[yy * N + xx] = dir; } }
+    }
+    // เคลียร์จุดเกิด
+    for (const sp of SPAWN) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (hyp(x + 0.5 - sp[0], y + 0.5 - sp[1]) < 4.5) { const i = y * N + x; if (G.obj[i] !== HOUSE) G.obj[i] = NONE; if (G.terr[i] === 3) G.terr[i] = 0; }
+    }
+  }
+
+  function newGame(seed, opt) {
+    opt = opt || {};
+    const G = { seed: seed >>> 0 || 1, rs: (seed >>> 0) || 1, tick: 0, time: 0, nid: 1, over: -1,
+      terr: new Array(N * N).fill(0), obj: new Array(N * N).fill(0), odir: new Array(N * N).fill(0), ohp: new Array(N * N).fill(0),
+      hid: new Array(N * N).fill(-1), crater: new Array(N * N).fill(0), trench: new Array(N * N).fill(0), dig: new Array(N * N).fill(0),
+      houses: [], roads: [], marks: [], units: [], sqs: [], proj: [], corpses: [], q: [], resv: {},
+      pts: [{ i: 0, n: 'A', x: 11.5, y: 27.5, r: 3.2, prog: 0, own: -1 }, { i: 1, n: 'B', x: 24.5, y: 24.5, r: 3.2, prog: 0, own: -1 }, { i: 2, n: 'C', x: 37.5, y: 21.5, r: 3.2, prog: 0, own: -1 }],
+      cp: [200, 200], tickets: [300, 300], sqn: [0, 0], ai: [!!opt.auto, true], um: {}, sqm: {}, ev: [] };
+    genMap(G);
+    for (let s = 0; s < 2; s++) { addSquad(G, s, SPAWN[s][0] - 2.5, SPAWN[s][1]); addSquad(G, s, SPAWN[s][0] + 2.5, SPAWN[s][1]); }
+    return G;
+  }
+  function rebuildMaps(G) { G.um = {}; G.sqm = {}; for (const u of G.units) G.um[u.id] = u; for (const s of G.sqs) G.sqm[s.id] = s; }
+
+  // ---------- คำสั่ง ----------
+  function issue(G, side, type, a) { G.q.push({ side, type, a }); }
+  function exec(G, c) {
+    const s = c.side; if (s !== 0 && s !== 1) return;
+    const a = c.a && typeof c.a === 'object' ? c.a : {};
+    if (c.type === 'buy') {
+      if (a.kind === 'squad' && G.cp[s] >= COST.squad && G.sqs.filter((q) => q.side === s).length < 7) {
+        G.cp[s] -= COST.squad; const sq = addSquad(G, s, SPAWN[s][0] + rr(G, -2, 2), SPAWN[s][1]); sq.ox = SPAWN[s][0]; sq.oy = SPAWN[s][1] + (s ? 2 : -2);
+      } else if (a.kind === 'tank' && G.cp[s] >= COST.tank && G.units.filter((u) => u.k === 'tank' && u.side === s).length < 2) {
+        G.cp[s] -= COST.tank; addTank(G, s, SPAWN[s][0], SPAWN[s][1]);
+      }
+      return;
+    }
+    const sqs = (Array.isArray(a.sq) ? a.sq : []).map((id) => G.sqm[id]).filter((q) => q && q.side === s);
+    if (c.type === 'retreat') { for (const q of sqs) retreat(G, q); return; }
+    if (c.type !== 'move' && c.type !== 'dig') return;
+    let x = +a.x, y = +a.y; if (!isFinite(x) || !isFinite(y)) return;
+    x = clamp(x, 0.5, N - 0.5); y = clamp(y, 0.5, N - 0.5);
+    sqs.forEach((q, j) => {
+      if (q.mode === 'retreat') return;
+      const off = (j - (sqs.length - 1) / 2) * 3;
+      if (c.type === 'dig') orderDig(G, q, x + off, y); else orderMove(G, q, clamp(x + off, 0.5, N - 0.5), y);
+    });
+    const tks = (Array.isArray(a.tk) ? a.tk : []).map((id) => G.um[id]).filter((u) => u && u.k === 'tank' && u.side === s && !u.dead);
+    if (c.type === 'move') for (const t of tks) { t.path = findPath(G, t.x, t.y, x, y, tankCost); t.pi = 0; }
+  }
+  function releaseDrag(G, u) {
+    if (u.resc >= 0) { const v = G.um[u.resc]; if (v) { if (v.dragBy === u.id) v.dragBy = -1; if (v.rescuer === u.id) v.rescuer = -1; } u.resc = -1; }
+  }
+  function setPath(G, u, gx, gy) {
+    const p = findPath(G, u.x, u.y, gx, gy, infCost);
+    if (!p) { u.path = null; return false; }
+    if (canStand(G, gx, gy) && (!p.length || idx(p[p.length - 1][0], p[p.length - 1][1]) === idx(gx, gy))) { if (p.length) p[p.length - 1] = [gx, gy]; else p.push([gx, gy]); }
+    u.path = p; u.pi = 0; u.gx = gx; u.gy = gy; return true;
+  }
+  function members(G, sq) { return sq.mem.map((id) => G.um[id]).filter((u) => u && !u.dead && u.st === 'ok'); }
+  function orderMove(G, sq, x, y, run) {
+    sq.ox = x; sq.oy = y; if (!run) sq.mode = 'move';
+    const ms = members(G, sq);
+    ms.forEach((u, k) => {
+      releaseDrag(G, u); u.treat = 0; u.dg = -1;
+      const a = (k / ms.length) * 6.283 + sq.id, rad = 0.8 + (k % 2) * 0.7;
+      let gx = clamp(x + Math.cos(a) * rad, 0.3, N - 0.3), gy = clamp(y + Math.sin(a) * rad, 0.3, N - 0.3);
+      if (!canStand(G, gx, gy)) { gx = x; gy = y; }
+      u.mode = 'move'; if (!setPath(G, u, gx, gy)) u.mode = 'settle';
+    });
+  }
+  function orderDig(G, sq, x, y) {
+    const ms = members(G, sq); if (!ms.length) return;
+    const ty = Math.floor(clamp(y, 0, N - 1)); const tiles = [];
+    for (let k = 0; tiles.length < ms.length && k < ms.length * 3; k++) {
+      const tx = Math.floor(x) + (k % 2 ? -1 : 1) * Math.ceil(k / 2);
+      if (!inb(tx, ty)) continue; const i = ty * N + tx;
+      if (G.trench[i] || G.terr[i] >= 2 || (G.obj[i] !== NONE && G.obj[i] !== RUBBLE)) continue;
+      tiles.push(i);
+    }
+    if (!tiles.length) { orderMove(G, sq, x, y); return; }
+    sq.mode = 'dig'; sq.ox = clamp(x, 0.5, N - 0.5); sq.oy = ty + 0.5;
+    ms.forEach((u, k) => {
+      releaseDrag(G, u); u.treat = 0;
+      const i = tiles[k % tiles.length]; u.dg = i; u.mode = 'dig';
+      if (!setPath(G, u, (i % N) + 0.5, ((i / N) | 0) + 0.5)) { u.mode = 'settle'; u.dg = -1; }
+    });
+  }
+  function retreat(G, sq) {
+    sq.mode = 'retreat'; const sp = SPAWN[sq.side];
+    orderMove(G, sq, sp[0], sp[1] + (sq.side ? 1 : -1), true);
+  }
+
+  // ---------- ความเสียหาย ----------
+  function release(G, u) { if (u.ri >= 0 && G.resv[u.ri] === u.id) delete G.resv[u.ri]; u.ri = -1; }
+  function killU(G, u) {
+    u.dead = true; u.st = 'dead'; release(G, u); releaseDrag(G, u);
+    if (u.dragBy >= 0) { const d = G.um[u.dragBy]; if (d) { d.resc = -1; d.mode = 'settle'; } }
+    if (u.rescuer >= 0) { const d = G.um[u.rescuer]; if (d && d.resc === u.id) { d.resc = -1; d.mode = 'settle'; } }
+    if (u.k === 'inf') {
+      G.corpses.push({ x: u.x, y: u.y, fa: u.fa, side: u.side }); if (G.corpses.length > 160) G.corpses.shift();
+      const sq = G.sqm[u.sq]; if (sq) sq.morale = Math.max(0, sq.morale - 0.14);
+      G.tickets[u.side] = Math.max(0, G.tickets[u.side] - 2);
+    } else {
+      G.tickets[u.side] = Math.max(0, G.tickets[u.side] - 15);
+      const i = idx(u.x, u.y); if (G.obj[i] === NONE || G.obj[i] === BAG || G.obj[i] === TREE) { G.obj[i] = WRECK; G.odir[i] = Math.round(((u.a % 6.283) + 6.283) % 6.283 / 0.785) % 8 + (u.side ? 8 : 0); }
+      G.ev.push({ k: 'boom', x: u.x, y: u.y, r: 3.5 });
+    }
+  }
+  function dmgInf(G, u, d, expl) {
+    if (u.dead) return;
+    if (u.st === 'down') { if (expl) killU(G, u); return; }
+    u.hp -= d; u.sup = Math.min(1.2, u.sup + 0.3);
+    if (u.hp > 0) return;
+    const sq = G.sqm[u.sq];
+    if (rnd(G) < (expl ? 0.3 : 0.6)) {
+      u.st = 'down'; u.hp = 0; u.bleed = 40; u.stance = 'prone'; u.mode = 'down'; u.path = null; u.moving = false; u.dg = -1;
+      release(G, u); releaseDrag(G, u); if (sq) sq.morale = Math.max(0, sq.morale - 0.08);
+      G.ev.push({ k: 'down', x: u.x, y: u.y });
+    } else killU(G, u);
+  }
+  function dmgTank(G, t, d) { if (t.dead) return; t.hp -= d; if (t.hp <= 0) killU(G, t); }
+  function collapse(G, h) {
+    h.alive = false;
+    for (let y = h.y; y < h.y + h.d; y++) for (let x = h.x; x < h.x + h.w; x++) { const i = y * N + x; G.obj[i] = RUBBLE; G.hid[i] = -1; }
+    G.ev.push({ k: 'col', x: h.x + h.w / 2, y: h.y + h.d / 2, w: h.w, d: h.d });
+  }
+  function explode(G, x, y, r, dmg) {
+    G.ev.push({ k: 'boom', x, y, r, dmg });
+    for (const u of G.units) {
+      if (u.dead) continue; const d = hyp(u.x - x, u.y - y);
+      if (u.k === 'inf') {
+        if (d > r) continue; let f = 1 - d / r; const i = idx(u.x, u.y);
+        if (G.trench[i] && d > 0.5) f *= 0.25;
+        else if (d > 0.7 && coverAt(G, u.x, u.y, (x - u.x) / d, (y - u.y) / d) < 0.5) f *= 0.5;
+        else if (u.stance === 'prone') f *= 0.65;
+        if (u.st === 'ok') u.sup = Math.min(1.2, u.sup + 0.25 + 0.6 * f);
+        if (dmg * f > 8) dmgInf(G, u, dmg * f, true);
+      } else if (d < r * 0.6) dmgTank(G, u, dmg * 0.08);
+    }
+    const R = Math.ceil(r * 0.6), RR = r * 0.6 + 0.3;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const tx = Math.floor(x) + dx, ty = Math.floor(y) + dy; if (!inb(tx, ty)) continue;
+      const d = hyp(tx + 0.5 - x, ty + 0.5 - y); if (d > RR) continue;
+      const i = ty * N + tx, o = G.obj[i], f = 1 - d / RR;
+      if (o === BAG && f > 0.4 && rnd(G) < 0.7) G.obj[i] = RUBBLE;
+      else if (o === WALL) { G.ohp[i] -= dmg * f; if (G.ohp[i] <= 0) G.obj[i] = RUBBLE; }
+      else if (o === TREE && rnd(G) < f * 0.5) { G.obj[i] = NONE; G.ev.push({ k: 'tree', x: tx + 0.5, y: ty + 0.5 }); }
+      else if (o === HOUSE) { const h = G.houses[G.hid[i]]; if (h && h.alive) { h.hp -= dmg * f * 0.5; if (h.hp <= 0) collapse(G, h); } }
+    }
+    if (inb(x, y)) {
+      const ci = idx(x, y);
+      if (G.terr[ci] !== 3 && !G.trench[ci] && G.obj[ci] !== HOUSE && !G.crater[ci] && rnd(G) < 0.75) { G.crater[ci] = 1; G.marks.push({ k: 'c', x, y, r: 0.3 + r * 0.1 }); }
+    }
+  }
+
+  // ---------- ทหารราบ ----------
+  function pickTarget(G, u) {
+    const W = WEAP[u.role], R = (u.role === 'at' ? W.rr : W.range) + 1; let best = -1, bs = 1e9;
+    for (const e of G.units) {
+      if (e.side === u.side || e.dead || (e.k === 'inf' && e.st !== 'ok')) continue;
+      const d = hyp(e.x - u.x, e.y - u.y); if (d > R) continue;
+      let s = d; if (e.k === 'tank') s += u.role === 'at' ? -20 : 40;
+      if (s >= bs || !los(G, u.x, u.y, e.x, e.y)) continue; best = e.id; bs = s;
+    }
+    return best;
+  }
+  function seekCover(G, u, ax, ay, R, dir) {
+    let best = null, bs = -1e9; const fx = Math.floor(ax), fy = Math.floor(ay), Ri = Math.ceil(R);
+    for (let dy = -Ri; dy <= Ri; dy++) for (let dx = -Ri; dx <= Ri; dx++) {
+      const tx = fx + dx, ty = fy + dy; if (!inb(tx, ty)) continue; const i = ty * N + tx;
+      const o = G.obj[i]; if (infCost(G, i) === Infinity || o === BAG || o === ROCK || o === WRECK) continue;
+      const cx = tx + 0.5 + dir[0] * 0.28, cy = ty + 0.5 + dir[1] * 0.28;
+      const da = hyp(cx - ax, cy - ay); if (da > R) continue;
+      const c = coverAt(G, cx, cy, dir[0], dir[1]);
+      let s = (1 - c) * 6 - hyp(cx - u.x, cy - u.y) * 0.3 - da * 0.25;
+      const ow = G.resv[i]; if (ow !== undefined && ow !== u.id) { const o2 = G.um[ow]; if (o2 && !o2.dead && o2.ri === i) s -= 4.5; }
+      if (s > bs) { bs = s; best = [cx, cy, i]; }
+    }
+    if (best) { release(G, u); G.resv[best[2]] = u.id; u.ri = best[2]; }
+    return best;
+  }
+  function threatDir(G, u, sq, threat) {
+    let dx, dy;
+    if (threat) { dx = threat.x - u.x; dy = threat.y - u.y; } else { const sp = SPAWN[1 - u.side]; dx = sp[0] - sq.ox; dy = sp[1] - sq.oy; }
+    const d = hyp(dx, dy) || 1; return [dx / d, dy / d];
+  }
+  function follow(G, u, sp) {
+    if (!u.path || u.pi >= u.path.length) { u.moving = false; return true; }
+    const w = u.path[u.pi], dx = w[0] - u.x, dy = w[1] - u.y, d = hyp(dx, dy);
+    const i = idx(u.x, u.y), o = G.obj[i]; let m = 1;
+    if (o === BAG || o === ROCK || o === WRECK) { m = 0.45; u.vt += STEP; } else { u.vt = 0; if (o === RUBBLE) m = 0.7; else if (G.trench[i]) m = 0.8; }
+    const st = sp * m * STEP; u.moving = true; if (d > 0.01) u.fa = Math.atan2(dy, dx);
+    if (d <= st) { u.x = w[0]; u.y = w[1]; u.pi++; if (u.pi >= u.path.length) { u.moving = false; return true; } }
+    else { const nx = u.x + dx / d * st, ny = u.y + dy / d * st; if (canStand(G, nx, ny)) { u.x = nx; u.y = ny; } else { u.pi++; } }
+    return false;
+  }
+  function settle(G, u, sq, threat) {
+    const dir = threatDir(G, u, sq, threat);
+    const sp = seekCover(G, u, sq.ox, sq.oy, 3.5, dir);
+    if (sp && setPath(G, u, sp[0], sp[1])) u.mode = 'tocover'; else u.mode = 'hold';
+  }
+  function checkRescue(G, u, sq) {
+    for (const id of sq.mem) {
+      const v = G.um[id]; if (!v || v === u || v.st !== 'down' || v.rescuer >= 0 || v.dragBy >= 0) continue;
+      if (hyp(v.x - u.x, v.y - u.y) > 12) continue;
+      if (setPath(G, u, v.x, v.y)) { v.rescuer = u.id; u.resc = v.id; u.mode = 'rescue'; release(G, u); u.dg = -1; return; }
+    }
+  }
+  function updInf(G, u) {
+    u.px = u.x; u.py = u.y;
+    if (u.st === 'down') { if (u.dragBy < 0) { u.bleed -= STEP; if (u.bleed <= 0) killU(G, u); } return; }
+    const sq = G.sqm[u.sq]; if (!sq) return;
+    u.sup = Math.max(0, u.sup - STEP * (u.cov < 0.6 ? 0.16 : 0.1));
+    u.cd -= STEP; u.gcd -= STEP; u.rk -= STEP; u.scan -= STEP; u.coverT -= STEP;
+    if (u.dive > 0) {
+      u.dive -= STEP; const nx = u.x + u.dvx * STEP, ny = u.y + u.dvy * STEP;
+      if (canStand(G, nx, ny)) { u.x = nx; u.y = ny; } u.stance = 'prone'; u.moving = false;
+      if (u.dive <= 0 && u.mode === 'hold') u.mode = 'settle';
+      return;
+    }
+    const busy = u.mode === 'rescue' || u.mode === 'drag' || u.mode === 'treat';
+    if (u.scan <= 0) {
+      u.scan = 0.45 + rnd(G) * 0.2; u.tgt = pickTarget(G, u);
+      if (!busy && sq.mode !== 'retreat' && u.sup < 0.8) checkRescue(G, u, sq);
+    }
+    let T = u.tgt >= 0 ? G.um[u.tgt] : null;
+    if (T && (T.dead || (T.k === 'inf' && T.st !== 'ok'))) { T = null; u.tgt = -1; }
+    if (T) { sq.tx = T.x; sq.ty = T.y; sq.tt = G.time; }
+    const threat = G.time - sq.tt < 12 ? { x: sq.tx, y: sq.ty } : null;
+    const pinned = u.sup > 0.8;
+    if (threat) { const d = hyp(threat.x - u.x, threat.y - u.y) || 1; u.cov = coverAt(G, u.x, u.y, (threat.x - u.x) / d, (threat.y - u.y) / d); }
+    else u.cov = coverAt(G, u.x, u.y, 0, 0);
+    const i = idx(u.x, u.y);
+    switch (u.mode) {
+      case 'move': {
+        const sp = sq.mode === 'retreat' ? 1.9 : pinned ? 0.35 : threat ? 1.2 : 1.5;
+        if (follow(G, u, sp)) { if (sq.mode === 'retreat') { u.mode = 'hold'; } else settle(G, u, sq, threat); }
+        break;
+      }
+      case 'settle': settle(G, u, sq, threat); break;
+      case 'tocover': if (follow(G, u, pinned ? 0.35 : threat ? 1.1 : 1.4)) u.mode = 'hold'; break;
+      case 'hold':
+        u.moving = false;
+        if (u.coverT <= 0) {
+          u.coverT = 2.5 + rnd(G) * 1.5;
+          if (hyp(u.x - sq.ox, u.y - sq.oy) > 6 && sq.mode !== 'retreat') settle(G, u, sq, threat);
+          else if (threat && u.cov > 0.6) {
+            if (pinned) { const sp = seekCover(G, u, u.x, u.y, 1.6, threatDir(G, u, sq, threat)); if (sp && setPath(G, u, sp[0], sp[1])) u.mode = 'tocover'; }
+            else settle(G, u, sq, threat);
+          }
+        }
+        break;
+      case 'rescue': {
+        const v = G.um[u.resc];
+        if (!v || v.dead || v.st !== 'down' || (v.dragBy >= 0 && v.dragBy !== u.id)) { u.resc = -1; u.mode = 'settle'; break; }
+        follow(G, u, pinned ? 0.4 : 1.3);
+        if (hyp(v.x - u.x, v.y - u.y) < 0.7) {
+          v.dragBy = u.id; const dir = threatDir(G, u, sq, threat);
+          const dest = [clamp(v.x - dir[0] * 4, 0.5, N - 0.5), clamp(v.y - dir[1] * 4, 0.5, N - 0.5)];
+          const sp = seekCover(G, u, dest[0], dest[1], 2.5, dir) || dest;
+          if (setPath(G, u, sp[0], sp[1])) u.mode = 'drag'; else { u.mode = 'treat'; u.treat = 5; }
+        } else if (!u.moving) { if (!setPath(G, u, v.x, v.y)) { releaseDrag(G, u); u.mode = 'settle'; } }
+        break;
+      }
+      case 'drag': {
+        const v = G.um[u.resc]; if (!v || v.dead) { u.resc = -1; u.mode = 'settle'; break; }
+        const arrived = follow(G, u, 0.6);
+        const bx = u.x - Math.cos(u.fa) * 0.45, by = u.y - Math.sin(u.fa) * 0.45;
+        if (canStand(G, bx, by)) { v.x = bx; v.y = by; } else { v.x = u.x; v.y = u.y; }
+        if (arrived) { u.mode = 'treat'; u.treat = 5; }
+        break;
+      }
+      case 'treat': {
+        u.moving = false; const v = G.um[u.resc];
+        if (!v || v.dead) { u.resc = -1; u.mode = 'settle'; break; }
+        u.treat -= STEP;
+        if (u.treat <= 0) { v.st = 'ok'; v.hp = 35; v.sup = 0.5; v.dragBy = -1; v.rescuer = -1; v.mode = 'settle'; u.resc = -1; u.mode = 'settle'; }
+        break;
+      }
+      case 'dig': {
+        if (u.dg < 0 || G.trench[u.dg]) { u.dg = -1; u.mode = 'settle'; break; }
+        if (!follow(G, u, pinned ? 0.35 : 1.4)) break;
+        if (idx(u.x, u.y) !== u.dg) { u.dg = -1; u.mode = 'settle'; break; }
+        if (!pinned && !T) {
+          G.dig[u.dg] = Math.min(1, G.dig[u.dg] + STEP / 9);
+          if (G.dig[u.dg] >= 1) { G.trench[u.dg] = 1; G.crater[u.dg] = 0; G.marks.push({ k: 't', i: u.dg }); u.dg = -1; u.mode = 'settle'; }
+        }
+        break;
+      }
+      default: u.mode = 'settle';
+    }
+    // ท่าทาง
+    const m = u.mode;
+    if (m === 'move' || m === 'tocover' || m === 'rescue' || m === 'drag') u.stance = pinned ? 'prone' : threat ? 'crouch' : 'stand';
+    else if (m === 'dig' || m === 'treat') u.stance = pinned ? 'prone' : 'crouch';
+    else if (pinned) u.stance = 'prone';
+    else if (G.trench[i]) u.stance = 'crouch';
+    else if (threat) u.stance = u.cov < 0.6 ? 'crouch' : 'prone';
+    else u.stance = u.cov < 0.6 ? 'crouch' : 'stand';
+    if (!u.moving && threat && !busy) u.fa = Math.atan2(threat.y - u.y, threat.x - u.x);
+    // ยิง
+    if (!T || u.cd > 0 || busy || sq.mode === 'retreat' || u.mode === 'rescue') return;
+    if (!los(G, u.x, u.y, T.x, T.y)) { u.tgt = -1; return; }
+    const W = WEAP[u.role], d = hyp(T.x - u.x, T.y - u.y);
+    if (T.k === 'tank') {
+      if (u.role === 'at' && d <= W.rr && u.rk <= 0 && !u.moving) {
+        u.rk = 9; u.cd = 1.5; u.fa = Math.atan2(T.y - u.y, T.x - u.x);
+        G.proj.push({ k: 'rk', x: u.x, y: u.y, tx: T.x + rr(G, -0.7, 0.7), ty: T.y + rr(G, -0.7, 0.7), sp: 14, tid: T.id });
+        G.ev.push({ k: 'rkf', x: u.x, y: u.y, fa: u.fa });
+      } else u.cd = 1;
+      return;
+    }
+    if (pinned && rnd(G) < 0.5) { u.cd = 0.6; return; }
+    if (u.role === 'rifle' && d >= 3.5 && d <= 8 && u.gcd <= 0 && !u.moving && T.cov < 0.6 && rnd(G) < 0.3) {
+      u.gcd = 12 + rnd(G) * 8; u.cd = 1.5; u.fa = Math.atan2(T.y - u.y, T.x - u.x);
+      const gx = clamp(T.x + rr(G, -0.9, 0.9), 0.2, N - 0.2), gy = clamp(T.y + rr(G, -0.9, 0.9), 0.2, N - 0.2);
+      G.proj.push({ k: 'gr', x0: u.x, y0: u.y, x: u.x, y: u.y, tx: gx, ty: gy, t: 0, T: 1.5 });
+      for (const o of G.units) { // หมอบหลบระเบิด
+        if (o.k !== 'inf' || o.st !== 'ok' || o.dead) continue;
+        const dd = hyp(o.x - gx, o.y - gy); if (dd > 2.8 || rnd(G) > 0.7) continue;
+        const ax = dd > 0.1 ? (o.x - gx) / dd : 1, ay = dd > 0.1 ? (o.y - gy) / dd : 0;
+        o.dive = 0.45; o.dvx = ax * 2.6; o.dvy = ay * 2.6; o.sup = Math.min(1.2, o.sup + 0.35);
+      }
+      return;
+    }
+    if (d > W.range) return;
+    shoot(G, u, T, W);
+    if (u.role === 'mg') u.cd = (++u.shots % W.burst === 0) ? rr(G, W.rest[0], W.rest[1]) : rr(G, W.cd[0], W.cd[1]);
+    else u.cd = rr(G, W.cd[0], W.cd[1]);
+  }
+  function shoot(G, u, T, W) {
+    const d = hyp(T.x - u.x, T.y - u.y) || 1;
+    const cov = coverAt(G, T.x, T.y, (u.x - T.x) / d, (u.y - T.y) / d);
+    let p = W.acc * (1 - 0.6 * Math.min(1, d / W.range)) * (1 - 0.6 * Math.min(1, u.sup)) * (u.moving ? 0.5 : 1) * cov * (T.moving ? 0.85 : 1);
+    if (T.stance === 'prone') p *= cov < 0.9 ? 0.8 : 0.6; else if (T.stance === 'crouch') p *= 0.85;
+    const hit = rnd(G) < p;
+    u.fa = Math.atan2(T.y - u.y, T.x - u.x);
+    G.ev.push({ k: 'sh', x0: u.x, y0: u.y, x1: T.x, y1: T.y, hit, mg: u.role === 'mg' || u.k === 'tank', tank: u.k === 'tank' });
+    const tsq = G.sqm[T.sq]; if (tsq) { tsq.tx = u.x; tsq.ty = u.y; tsq.tt = G.time; }
+    if (hit) dmgInf(G, T, rr(G, W.dmg[0], W.dmg[1]), false);
+    else {
+      const s = W.sup * (cov < 0.6 ? 0.55 : 1); T.sup = Math.min(1.2, T.sup + s);
+      for (const o of G.units) if (o !== T && o.k === 'inf' && o.side === T.side && o.st === 'ok' && Math.abs(o.x - T.x) < 1.5 && Math.abs(o.y - T.y) < 1.5) o.sup = Math.min(1.2, o.sup + s * 0.4);
+    }
+  }
+
+  // ---------- รถถัง ----------
+  function updTank(G, u) {
+    u.px = u.x; u.py = u.y; u.pa = u.a; u.pta = u.ta;
+    u.cd -= STEP; u.mgcd -= STEP; u.scan -= STEP;
+    if (u.scan <= 0) {
+      u.scan = 0.6; let best = -1, bs = 1e9;
+      for (const e of G.units) {
+        if (e.side === u.side || e.dead || (e.k === 'inf' && e.st !== 'ok')) continue;
+        const d = hyp(e.x - u.x, e.y - u.y); if (d > 19) continue; const s = d - (e.k === 'tank' ? 15 : 0);
+        if (s < bs && los(G, u.x, u.y, e.x, e.y)) { bs = s; best = e.id; }
+      }
+      u.tgt = best;
+    }
+    let T = u.tgt >= 0 ? G.um[u.tgt] : null; if (T && (T.dead || (T.k === 'inf' && T.st !== 'ok'))) { T = null; u.tgt = -1; }
+    u.moving = false;
+    if (u.path && u.pi < u.path.length) {
+      const w = u.path[u.pi], dx = w[0] - u.x, dy = w[1] - u.y, d = hyp(dx, dy);
+      if (d < 0.15) u.pi++;
+      else {
+        const want = Math.atan2(dy, dx), df = wrap(want - u.a), tr = 1.0 * STEP;
+        u.a = Math.abs(df) > tr ? wrap(u.a + Math.sign(df) * tr) : want;
+        if (Math.abs(df) < 0.6) {
+          const k = tankCost(G, idx(u.x, u.y)), st = Math.min(d, 1.6 * STEP / (k === Infinity ? 1 : Math.sqrt(k)));
+          const nx = u.x + Math.cos(u.a) * st, ny = u.y + Math.sin(u.a) * st;
+          if (inb(nx, ny) && tankCost(G, idx(nx, ny)) < Infinity) {
+            u.x = nx; u.y = ny; u.moving = true; const i = idx(nx, ny), o = G.obj[i];
+            if (o === BAG || o === TREE) { G.obj[i] = NONE; G.ev.push({ k: 'crush', x: nx, y: ny }); } else if (o === WALL) G.obj[i] = RUBBLE;
+          } else u.pi++;
+        }
+      }
+    }
+    const aim = T ? Math.atan2(T.y - u.y, T.x - u.x) : u.a, tdf = wrap(aim - u.ta), trr = 1.3 * STEP;
+    u.ta = Math.abs(tdf) < trr ? aim : wrap(u.ta + Math.sign(tdf) * trr);
+    if (!T) return;
+    const d = hyp(T.x - u.x, T.y - u.y);
+    if (u.cd <= 0 && Math.abs(wrap(aim - u.ta)) < 0.08 && d <= 18) {
+      u.cd = 5 + rnd(G); const sc = d * 0.05;
+      G.proj.push({ k: 'sh', ap: T.k === 'tank', x: u.x + Math.cos(u.ta) * 2.6, y: u.y + Math.sin(u.ta) * 2.6, tx: T.x + rr(G, -sc, sc), ty: T.y + rr(G, -sc, sc), sp: 35, tid: T.id });
+      G.ev.push({ k: 'tf', x: u.x, y: u.y, a: u.ta });
+    }
+    if (T.k === 'inf' && d <= 15 && u.mgcd <= 0) { shoot(G, u, T, WEAP.tmg); u.mgcd = (++u.mgb % 8 === 0) ? rr(G, 1.2, 1.8) : 0.18; }
+  }
+
+  function updProj(G) {
+    for (const p of G.proj) {
+      if (p.k === 'gr') {
+        p.t += STEP; const f = Math.min(1, p.t / p.T); p.x = p.x0 + (p.tx - p.x0) * f; p.y = p.y0 + (p.ty - p.y0) * f;
+        if (p.t >= p.T) { explode(G, p.tx, p.ty, 2.6, 130); p.done = 1; }
+        continue;
+      }
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = hyp(dx, dy), st = p.sp * STEP;
+      if (d > st) { p.x += dx / d * st; p.y += dy / d * st; continue; }
+      p.x = p.tx; p.y = p.ty; p.done = 1; const T = G.um[p.tid];
+      if (p.k === 'rk') {
+        if (T && !T.dead && T.k === 'tank' && hyp(T.x - p.x, T.y - p.y) < 1.6 && rnd(G) < 0.8) dmgTank(G, T, 230);
+        explode(G, p.x, p.y, 1.3, 50);
+      } else if (p.ap) {
+        if (T && !T.dead && T.k === 'tank' && hyp(T.x - p.x, T.y - p.y) < 1.8 && rnd(G) < 0.75) dmgTank(G, T, 280);
+        explode(G, p.x, p.y, 1.2, 40);
+      } else explode(G, p.x, p.y, 2.2, 110);
+    }
+    if (G.proj.some((p) => p.done)) G.proj = G.proj.filter((p) => !p.done);
+  }
+
+  function updSquad(G, sq) {
+    sq.mem = sq.mem.filter((id) => G.um[id] && !G.um[id].dead);
+    const ok = members(G, sq); if (!ok.length) return;
+    let sup = 0; for (const u of ok) sup += Math.min(1, u.sup); sup /= ok.length;
+    if (sq.mode === 'retreat') {
+      sq.morale = Math.min(1, sq.morale + STEP * 0.03); const sp = SPAWN[sq.side];
+      if (sq.morale > 0.6 && ok.every((u) => hyp(u.x - sp[0], u.y - sp[1]) < 5)) { sq.mode = 'hold'; sq.ox = sp[0]; sq.oy = sp[1] + (sq.side ? 2 : -2); for (const u of ok) u.mode = 'settle'; }
+      return;
+    }
+    sq.morale = clamp(sq.morale + STEP * (sup > 0.6 ? -0.02 : 0.012), 0, 1);
+    if (sq.morale < 0.22) { retreat(G, sq); return; }
+    if (sq.mode === 'move' && ok.every((u) => u.mode !== 'move')) sq.mode = 'hold';
+    if (sq.mode === 'dig' && ok.every((u) => u.mode !== 'dig')) sq.mode = 'hold';
+  }
+
+  function aiTick(G, s) {
+    const foe = 1 - s, mySq = G.sqs.filter((q) => q.side === s), tanks = G.units.filter((u) => u.k === 'tank' && u.side === s);
+    if (G.cp[s] >= COST.tank && !tanks.length && mySq.length >= 3 && rnd(G) < 0.6) issue(G, s, 'buy', { kind: 'tank' });
+    else if (G.cp[s] >= COST.squad && mySq.length < 5) issue(G, s, 'buy', { kind: 'squad' });
+    const enemyNear = (p, r) => G.units.some((u) => u.side === foe && !u.dead && hyp(u.x - p.x, u.y - p.y) < r);
+    const fwd = s === 0 ? 1 : -1;
+    for (const sq of mySq) {
+      if (sq.mode === 'retreat' || sq.mode === 'dig' || G.time < sq.aiT) continue;
+      const ms = members(G, sq); if (!ms.length) continue;
+      const cx = ms.reduce((a, u) => a + u.x, 0) / ms.length, cy = ms.reduce((a, u) => a + u.y, 0) / ms.length;
+      let best = null, bs = -1e9;
+      for (const p of G.pts) {
+        let sc = -hyp(p.x - cx, p.y - cy) * 0.6; if (p.own !== s) sc += 14; if (p.own === foe) sc += 4;
+        sc -= mySq.filter((o) => o !== sq && o.tp === p.i).length * 7;
+        if (p.own === s && enemyNear(p, 9)) sc += 16; if (sq.tp === p.i) sc += 3;
+        if (sc > bs) { bs = sc; best = p; }
+      }
+      sq.aiT = G.time + rr(G, 8, 16);
+      if (!best) continue;
+      if (sq.tp !== best.i || hyp(sq.ox - best.x, sq.oy - best.y) > 4) { sq.tp = best.i; issue(G, s, 'move', { sq: [sq.id], x: best.x + rr(G, -1.5, 1.5), y: best.y + fwd * rr(G, 0, 1.5) }); }
+      else if (best.own === s && sq.mode === 'hold' && G.time - sq.tt > 15 && !sq.dug && hyp(cx - best.x, cy - best.y) < 4.5 && rnd(G) < 0.5) {
+        sq.dug = 1; issue(G, s, 'dig', { sq: [sq.id], x: best.x, y: best.y - fwd * 1.5 });
+      }
+    }
+    for (const t of tanks) {
+      if (t.path && t.pi < t.path.length && rnd(G) < 0.7) continue;
+      let best = null, bs = -1e9;
+      for (const p of G.pts) { let sc = -hyp(p.x - t.x, p.y - t.y) * 0.3 + (p.own !== s ? 6 : 0) + (enemyNear(p, 10) ? 8 : 0); if (sc > bs) { bs = sc; best = p; } }
+      if (best) issue(G, s, 'move', { tk: [t.id], x: best.x + rr(G, -2, 2), y: best.y + fwd * rr(G, 4, 6) });
+    }
+  }
+
+  function step(G) {
+    if (G.over >= 0) return;
+    const q = G.q; G.q = []; for (const c of q) exec(G, c);
+    G.tick++; G.time = G.tick * STEP;
+    for (const sq of G.sqs) updSquad(G, sq);
+    for (let k = 0; k < G.units.length; k++) { const u = G.units[k]; if (!u.dead) (u.k === 'inf' ? updInf : updTank)(G, u); }
+    updProj(G);
+    if (G.units.some((u) => u.dead)) { G.units = G.units.filter((u) => !u.dead); }
+    for (const sq of G.sqs) sq.mem = sq.mem.filter((id) => G.um[id] && !G.um[id].dead);
+    if (G.sqs.some((s) => !s.mem.length)) G.sqs = G.sqs.filter((s) => s.mem.length);
+    rebuildMaps(G);
+    // จุดยึด
+    for (const p of G.pts) {
+      const c = [0, 0];
+      for (const u of G.units) if (u.k === 'inf' && u.st === 'ok' && hyp(u.x - p.x, u.y - p.y) < p.r) c[u.side]++;
+      if (c[0] && !c[1]) p.prog = Math.min(1, p.prog + 0.004 * Math.min(c[0], 4));
+      else if (c[1] && !c[0]) p.prog = Math.max(-1, p.prog - 0.004 * Math.min(c[1], 4));
+      if (p.prog >= 1) p.own = 0; else if (p.prog <= -1) p.own = 1; else if ((p.own === 0 && p.prog <= 0) || (p.own === 1 && p.prog >= 0)) p.own = -1;
+    }
+    if (G.tick % 10 === 0) {
+      const own = [0, 0]; for (const p of G.pts) if (p.own >= 0) own[p.own]++;
+      for (let s = 0; s < 2; s++) G.cp[s] = Math.min(999, G.cp[s] + 2 + 2.5 * own[s]);
+      if (G.tick % 30 !== 0) {} // แต้มลดทุก 3 วินาทีต่อจุดที่ยึดได้มากกว่า
+      else if (own[0] > own[1]) G.tickets[1] = Math.max(0, G.tickets[1] - (own[0] - own[1]));
+      else if (own[1] > own[0]) G.tickets[0] = Math.max(0, G.tickets[0] - (own[1] - own[0]));
+    }
+    for (let s = 0; s < 2; s++) if (G.ai[s] && G.tick % 20 === s * 10) aiTick(G, s);
+    for (let s = 0; s < 2; s++) {
+      const alive = G.units.some((u) => u.side === s);
+      if (G.tickets[s] <= 0 || (!alive && G.cp[s] < COST.squad)) { G.over = 1 - s; break; }
+    }
+    if (G.ev.length > 600) G.ev.splice(0, G.ev.length - 600);
+  }
+
+  function serialize(G) { return JSON.stringify(G, (k, v) => (k === 'um' || k === 'sqm' || k === 'ev' ? undefined : v)); }
+  function deserialize(s) { const G = JSON.parse(s); G.ev = []; rebuildMaps(G); return G; }
+  function hashG(G) {
+    let h = 2166136261 >>> 0; const add = (v) => { const s = String(v); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } };
+    add(G.tick); add(G.rs); add(G.cp.join()); add(G.tickets.join());
+    for (const u of G.units) { add(u.id); add(u.x.toFixed(5)); add(u.y.toFixed(5)); add(u.hp.toFixed(3)); add(u.st); }
+    add(G.obj.join('')); return h;
+  }
+
+  // =====================================================================
+  //  การวาด (ใช้ Math.random ได้ เพราะเป็นแค่เอฟเฟกต์ภาพ)
+  // =====================================================================
+  const TW = 64, TH = 32, PAD = 90, OXc = N * TW / 2 + TW / 2;
+  const P = (x, y, z) => [OXc + (x - y) * TW / 2, PAD + (x + y) * TH / 2 - (z || 0)];
+  const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
+  let DPR = 1, W = 0, H = 0;
+  const cam = { x: 0, y: 0, z: 1 };
+  const R = { gc: null, gfor: null, mi: 0, fx: [], parts: [], hs: {}, fallen: new Map(), hruin: new Set(), hruinDone: new Set(), sel: { sq: new Set(), tk: new Set() }, dig: false, marks: [], paused: false, speed: 1, fps: 0 };
+  let G = null;
+  const vr = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = (v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f))); return `rgb(${c((n >> 16) & 255)},${c((n >> 8) & 255)},${c(n & 255)})`; };
+  const mix = (a, b, t) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16); const ch = (s) => Math.round(((A >> s) & 255) * (1 - t) + ((B >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
+  function poly(c, pts, fill, stroke, lw) { c.beginPath(); for (let i = 0; i < pts.length; i++) i ? c.lineTo(pts[i][0], pts[i][1]) : c.moveTo(pts[i][0], pts[i][1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1; c.stroke(); } }
+  const tileSpace = (c) => c.setTransform(TW / 2, TH / 2, -TW / 2, TH / 2, OXc, PAD);
+
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); clampCam();
+  }
+  function clampCam() {
+    const mw = N * TW + TW, mh = N * TH + PAD + TH;
+    cam.x = clamp(cam.x, W * 0.5 - mw * cam.z, W * 0.5); cam.y = clamp(cam.y, H * 0.5 - mh * cam.z, H * 0.5);
+  }
+  function lookAt(x, y) { const p = P(x, y); cam.x = W / 2 - p[0] * cam.z; cam.y = H / 2 - p[1] * cam.z; clampCam(); }
+
+  // ---------- พื้นดิน (วาดครั้งเดียวเก็บเป็นภาพ แล้วประทับหลุม/สนามเพลาะเพิ่ม) ----------
+  function buildGround() {
+    const g = document.createElement('canvas'); g.width = N * TW + TW; g.height = N * TH + PAD + TH;
+    const c = g.getContext('2d'), r = vr(G.seed * 31 + 7), S = G.seed;
+    tileSpace(c);
+    for (let y = -1; y <= N; y++) for (let x = -1; x <= N; x++) {
+      const n = vnoise(x * 0.12, y * 0.12, S + 50) * 0.6 + vnoise(x * 0.45, y * 0.45, S + 51) * 0.4;
+      c.fillStyle = mix('#5a7a38', '#8aa45a', clamp((n - 0.2) * 1.4, 0, 1)); c.fillRect(x, y, 1.04, 1.04);
+    }
+    for (let k = 0; k < 1400; k++) { // จุดด่างนุ่มๆ ไม่ให้เห็นเป็นช่อง
+      const x = r() * N, y = r() * N, rad = 0.3 + r() * 1.3;
+      c.globalAlpha = 0.08 + r() * 0.14; c.fillStyle = r() < 0.5 ? '#4b6a2e' : r() < 0.6 ? '#9db267' : '#7d7548';
+      c.beginPath(); c.arc(x, y, rad, 0, 7); c.fill();
+    }
+    c.globalAlpha = 1;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (G.terr[y * N + x] === 1) {
+      for (let k = 0; k < 2; k++) { // ดินเป็นหย่อมขอบนุ่ม
+        const cx = x + r(), cy = y + r(), rad = 0.9 + r() * 0.7, g = c.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        const col = r() < 0.5 ? '139,115,86' : '124,102,72'; g.addColorStop(0, `rgba(${col},0.42)`); g.addColorStop(1, `rgba(${col},0)`);
+        c.fillStyle = g; c.beginPath(); c.arc(cx, cy, rad, 0, 7); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+    // ถนน
+    for (const rd of G.roads) {
+      const path = () => { c.beginPath(); rd.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); };
+      c.lineJoin = c.lineCap = 'round';
+      path(); c.strokeStyle = 'rgba(70,58,40,0.35)'; c.lineWidth = 2.3; c.stroke();
+      path(); c.strokeStyle = '#8d7a5c'; c.lineWidth = 1.7; c.stroke();
+      for (const off of [-0.35, 0.35]) { c.beginPath(); rd.forEach(([x, y], i) => { const k = rd[Math.min(i + 1, rd.length - 1)], j = rd[Math.max(i - 1, 0)]; const dx = k[0] - j[0], dy = k[1] - j[1], d = hyp(dx, dy) || 1; const px = x - dy / d * off, py = y + dx / d * off; i ? c.lineTo(px, py) : c.moveTo(px, py); }); c.strokeStyle = 'rgba(95,78,55,0.22)'; c.lineWidth = 0.16; c.stroke(); }
+      path(); c.strokeStyle = 'rgba(120,140,80,0.18)'; c.lineWidth = 0.14; c.stroke();
+    }
+    // น้ำ
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (G.terr[y * N + x] === 3) { c.fillStyle = '#a99568'; c.beginPath(); c.arc(x + 0.5, y + 0.5, 1.0, 0, 7); c.fill(); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (G.terr[y * N + x] === 3) { c.fillStyle = '#3d7392'; c.beginPath(); c.arc(x + 0.5, y + 0.5, 0.78, 0, 7); c.fill(); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (G.terr[y * N + x] === 3 && r() < 0.6) { c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 0.06; c.beginPath(); c.arc(x + r(), y + r(), 0.25 + r() * 0.3, 3.6, 5.6); c.stroke(); }
+    // หญ้าเป็นกระจุก (พิกเซลจริง)
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    for (let k = 0; k < 5000; k++) {
+      const x = r() * N, y = r() * N, i = idx(x, y); if (G.terr[i] >= 2) continue;
+      const [px, py] = P(x, y); c.strokeStyle = r() < 0.5 ? 'rgba(40,66,22,0.5)' : 'rgba(150,175,95,0.45)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(px, py); c.lineTo(px + r() * 3 - 1.5, py - 2 - r() * 3); c.stroke();
+    }
+    R.gc = g; R.gctx = c; R.gfor = G; R.mi = 0;
+  }
+  function stamp(m) {
+    const c = R.gctx; tileSpace(c);
+    if (m.k === 'c' && ART.spr['f:crater|120']) { // หลุมระเบิดจากโมเดล 3 มิติ (120 มม. กว้าง ~1.8 ม.) ย่อขยายตามแรงระเบิด
+      const e = ART.spr['f:crater|120'], k = clamp(m.r / 0.5, 0.75, 1.5), p = P(m.x, m.y); c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(e.im, p[0] - e.ax * k, p[1] - e.ay * k, e.im.width * k, e.im.height * k); return;
+    }
+    if (m.k === 'c') {
+      const g = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 1.6);
+      g.addColorStop(0, 'rgba(40,32,24,0.95)'); g.addColorStop(0.45, 'rgba(70,56,40,0.85)'); g.addColorStop(0.7, 'rgba(130,108,78,0.6)'); g.addColorStop(1, 'rgba(120,100,70,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(m.x, m.y, m.r * 1.6, 0, 7); c.fill();
+      for (let k = 0; k < 7; k++) { const a = Math.random() * 7, d = m.r * (1.1 + Math.random() * 0.8); c.fillStyle = 'rgba(90,72,50,0.7)'; c.beginPath(); c.arc(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, 0.05 + Math.random() * 0.06, 0, 7); c.fill(); }
+    } else {
+      const x = m.i % N, y = (m.i / N) | 0;
+      c.fillStyle = '#9a8360'; c.beginPath(); c.arc(x + 0.5, y + 0.5, 0.62, 0, 7); c.fill();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inb(x + dx, y + dy) && G.trench[(y + dy) * N + x + dx]) { c.fillStyle = '#9a8360'; c.fillRect(Math.min(x, x + dx) + 0.5 - (dy ? 0.62 : 0), Math.min(y, y + dy) + 0.5 - (dx ? 0.62 : 0), dx ? 1 : 1.24, dy ? 1 : 1.24); }
+      const draw = (x0, y0, w, h, col) => { c.fillStyle = col; c.fillRect(x0, y0, w, h); };
+      draw(x + 0.18, y + 0.18, 0.64, 0.64, '#3a2d20');
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inb(x + dx, y + dy) && G.trench[(y + dy) * N + x + dx]) draw(Math.min(x, x + dx) + 0.5 - (dy ? 0.32 : 0), Math.min(y, y + dy) + 0.5 - (dx ? 0.32 : 0), dx ? 1 : 0.64, dy ? 1 : 0.64, '#3a2d20');
+      draw(x + 0.26, y + 0.3, 0.5, 0.46, '#4d3d2b');
+    }
+  }
+
+  // ---------- วัตถุในฉาก ----------
+  function drawBagOld(x, y, dir) {
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 4; k++) {
+      const t = (k + 0.5 + (row ? 0.5 : 0)) / 4; if (t > 1) continue;
+      const wx = dir === 0 ? x + t : x + 0.5, wy = dir === 0 ? y + 0.5 : y + t;
+      const [px, py] = P(wx, wy, row * 6 + 4);
+      if (!row) { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(px + 3, py + 5, 9, 4.5, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#a58f62'; ctx.beginPath(); ctx.ellipse(px, py, 8.5, 4.6, dir === 0 ? 0.45 : -0.45, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(60,48,30,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,240,200,0.25)'; ctx.beginPath(); ctx.ellipse(px - 2, py - 1.6, 4.5, 1.8, dir === 0 ? 0.45 : -0.45, 0, 7); ctx.fill();
+    }
+  }
+  function prism(x, y, z, w, d, h, col) {
+    const T = (a, b, zz) => P(x + a, y + b, z + zz);
+    poly(ctx, [T(0, d, 0), T(w, d, 0), T(w, d, h), T(0, d, h)], shade(col, 0.8));
+    poly(ctx, [T(w, 0, 0), T(w, d, 0), T(w, d, h), T(w, 0, h)], shade(col, 0.62));
+    poly(ctx, [T(0, 0, h), T(w, 0, h), T(w, d, h), T(0, d, h)], shade(col, 1.12));
+  }
+  function drawWallOld(x, y, dir, hp) {
+    const h = hp > 45 ? 15 : 9, t = 0.2;
+    if (dir === 0) prism(x, y + 0.5 - t / 2, 0, 1, t, h, '#8e877a'); else prism(x + 0.5 - t / 2, y, 0, t, 1, h, '#8e877a');
+    ctx.strokeStyle = 'rgba(50,45,40,0.35)'; ctx.lineWidth = 1;
+    for (let k = 1; k < 3; k++) { const z = (h * k) / 3; const a = dir === 0 ? P(x, y + 0.6, z) : P(x + 0.6, y, z), b = dir === 0 ? P(x + 1, y + 0.6, z) : P(x + 0.6, y + 1, z); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  }
+  const HOUSE_COL = ['#c9b79a', '#b9a58a', '#d2c4a8', '#a99880'], ROOF_COL = ['#8e4b37', '#6f5a48', '#7a3f31', '#5e6366'];
+  function drawHouseOld(h) {
+    const WH = 30, RH = 16, col = HOUSE_COL[h.col], rc = ROOF_COL[h.col];
+    const [sx, sy] = P(h.x + h.w + 0.3, h.y + h.d + 0.3); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx - 10, sy - 6, h.w * 22, h.d * 9, 0, 0, 7); ctx.fill();
+    prism(h.x, h.y, 0, h.w, h.d, WH, col);
+    const T = (a, b, z) => P(h.x + a, h.y + b, z);
+    for (let k = 0; k < h.w; k++) poly(ctx, [T(k + 0.3, h.d, 10), T(k + 0.7, h.d, 10), T(k + 0.7, h.d, 20), T(k + 0.3, h.d, 20)], '#2b3440', 'rgba(255,255,255,0.3)');
+    for (let k = 0; k < h.d; k++) poly(ctx, [T(h.w, k + 0.3, 10), T(h.w, k + 0.7, 10), T(h.w, k + 0.7, 20), T(h.w, k + 0.3, 20)], '#232b35', 'rgba(255,255,255,0.2)');
+    if (h.w >= h.d) {
+      const m = h.d / 2;
+      poly(ctx, [T(-0.1, -0.1, WH), T(h.w + 0.1, -0.1, WH), T(h.w + 0.1, m, WH + RH), T(-0.1, m, WH + RH)], shade(rc, 1.1));
+      poly(ctx, [T(-0.1, h.d + 0.1, WH), T(h.w + 0.1, h.d + 0.1, WH), T(h.w + 0.1, m, WH + RH), T(-0.1, m, WH + RH)], shade(rc, 0.85), 'rgba(0,0,0,0.25)');
+      poly(ctx, [T(h.w, 0, WH), T(h.w, h.d, WH), T(h.w, m, WH + RH)], shade(col, 0.55));
+    } else {
+      const m = h.w / 2;
+      poly(ctx, [T(-0.1, -0.1, WH), T(-0.1, h.d + 0.1, WH), T(m, h.d + 0.1, WH + RH), T(m, -0.1, WH + RH)], shade(rc, 1.1));
+      poly(ctx, [T(h.w + 0.1, -0.1, WH), T(h.w + 0.1, h.d + 0.1, WH), T(m, h.d + 0.1, WH + RH), T(m, -0.1, WH + RH)], shade(rc, 0.75), 'rgba(0,0,0,0.25)');
+      poly(ctx, [T(0, h.d, WH), T(h.w, h.d, WH), T(m, h.d, WH + RH)], shade(col, 0.72));
+    }
+    if (h.hp < h.max * 0.6) { const [cx, cy] = P(h.x + h.w * 0.6, h.y + h.d, 16); ctx.fillStyle = 'rgba(20,16,12,0.75)'; ctx.beginPath(); ctx.ellipse(cx, cy, 9, 7, 0.3, 0, 7); ctx.fill(); }
+    if (h.hp < h.max * 0.3) { const [cx, cy] = P(h.x + h.w, h.y + h.d * 0.4, 22); ctx.fillStyle = 'rgba(20,16,12,0.75)'; ctx.beginPath(); ctx.ellipse(cx, cy, 8, 9, -0.3, 0, 7); ctx.fill(); }
+  }
+  function drawTreeOld(x, y, t) {
+    const s = hash2(x, y, 77), cx = x + 0.3 + s * 0.4, cy = y + 0.3 + hash2(y, x, 78) * 0.4, sz = 0.8 + s * 0.5;
+    const [px, py] = P(cx, cy), sw = Math.sin(t * 1.3 + s * 9) * 1.2;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(px + 10, py + 3, 17 * sz, 7 * sz, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#5a4330'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + sw * 0.5, py - 18 * sz); ctx.stroke();
+    const base = ['#3f6128', '#4b7030', '#58803a'];
+    const blobs = [[-6, -22, 11], [6, -24, 10], [0, -32, 11], [-2, -26, 9]];
+    blobs.forEach(([dx, dy, r], k) => { ctx.fillStyle = shade(base[k % 3], 0.85); ctx.beginPath(); ctx.arc(px + dx * sz + sw, py + dy * sz, r * sz, 0, 7); ctx.fill(); });
+    blobs.forEach(([dx, dy, r]) => { ctx.fillStyle = 'rgba(170,205,110,0.28)'; ctx.beginPath(); ctx.arc(px + (dx - 3) * sz + sw, py + (dy - 3) * sz, r * 0.55 * sz, 0, 7); ctx.fill(); });
+  }
+  function drawRockOld(x, y) {
+    const [px, py] = P(x + 0.5, y + 0.5), s = 0.8 + hash2(x, y, 9) * 0.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(px + 5, py + 2, 14 * s, 6 * s, 0, 0, 7); ctx.fill();
+    poly(ctx, [[px - 13 * s, py], [px - 9 * s, py - 10 * s], [px, py - 14 * s], [px + 10 * s, py - 9 * s], [px + 13 * s, py], [px + 2 * s, py + 4 * s]], '#7f7b72', 'rgba(40,38,34,0.6)');
+    poly(ctx, [[px - 9 * s, py - 10 * s], [px, py - 14 * s], [px + 4 * s, py - 6 * s], [px - 6 * s, py - 4 * s]], '#a09b90');
+  }
+  function drawRubbleOld(x, y) {
+    const r = vr(x * 131 + y * 7 + 3);
+    for (let k = 0; k < 6; k++) {
+      const [px, py] = P(x + 0.2 + r() * 0.6, y + 0.2 + r() * 0.6, 0), s = 3 + r() * 5;
+      poly(ctx, [[px - s, py], [px - s * 0.4, py - s * 0.9], [px + s * 0.6, py - s * 0.6], [px + s, py + 1]], r() < 0.5 ? '#8a8072' : '#a2927a', 'rgba(40,34,28,0.5)');
+    }
+  }
+  function box3(cx, cy, ang, L, Wd, z0, h, col) {
+    const c = Math.cos(ang), s = Math.sin(ang), hl = L / 2, hw = Wd / 2;
+    const pts = [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]].map(([a, b]) => [cx + a * c - b * s, cy + a * s + b * c]);
+    for (let k = 0; k < 4; k++) {
+      const p0 = pts[k], p1 = pts[(k + 1) % 4], mx = (p0[0] + p1[0]) / 2 - cx, my = (p0[1] + p1[1]) / 2 - cy;
+      if (mx + my <= 0) continue; const nl = hyp(mx, my) || 1;
+      poly(ctx, [P(p0[0], p0[1], z0), P(p1[0], p1[1], z0), P(p1[0], p1[1], z0 + h), P(p0[0], p0[1], z0 + h)], shade(col, 0.62 + 0.22 * (my - mx) / nl * 0.5 + 0.1));
+    }
+    poly(ctx, pts.map((p) => P(p[0], p[1], z0 + h)), shade(col, 1.08), 'rgba(0,0,0,0.25)');
+  }
+  // รถถังหลัก: ตัวถัง 7.9 x 3.7 ม. (1 ช่อง = 2 ม.) ลำกล้องยื่นพ้นหน้ารถ ~1.9 ม.
+  function drawTankOld(cx, cy, a, ta, side, wreck) {
+    const col = wreck ? '#2e2a26' : side ? '#8a7d55' : '#5d6b3f';
+    const [sx, sy] = P(cx, cy); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(sx + 8, sy + 4, 60, 28, 0, 0, 7); ctx.fill();
+    const c = Math.cos(a), s = Math.sin(a);
+    for (const o of [-0.7, 0.7]) box3(cx - s * o, cy + c * o, a, 3.96, 0.45, 0, 9, wreck ? '#1f1c1a' : '#3a3a34');
+    box3(cx, cy, a, 3.7, 1.55, 6, 9, col);
+    box3(cx - c * 0.35, cy - s * 0.35, ta, 1.9, 1.3, 15, 8, col);
+    const tc = Math.cos(ta), ts = Math.sin(ta);
+    const m0 = P(cx - c * 0.35 + tc * 0.85, cy - s * 0.35 + ts * 0.85, 19), m1 = P(cx - c * 0.35 + tc * 3.1, cy - s * 0.35 + ts * 3.1, 19);
+    ctx.strokeStyle = shade(col, 0.6); ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]); ctx.stroke();
+    ctx.strokeStyle = shade(col, 1.15); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m0[0], m0[1] - 1.2); ctx.lineTo(m1[0], m1[1] - 1.2); ctx.stroke();
+    if (!wreck) { const [mx, my] = P(cx - c * 0.6, cy - s * 0.6, 23.5); ctx.fillStyle = side ? '#ff5a4a' : '#5fb4ff'; ctx.beginPath(); ctx.ellipse(mx, my, 5, 2.5, 0, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = 'rgba(30,26,22,0.6)'; ctx.beginPath(); ctx.ellipse(sx, sy - 18, 30, 12, 0, 0, 7); ctx.fill(); }
+  }
+
+  function drawFlag(p, t) {
+    const [px, py] = P(p.x, p.y), col = p.own === 0 ? '#5fb4ff' : p.own === 1 ? '#ff5a4a' : '#e6e6e6';
+    ctx.strokeStyle = '#d8d8d0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py - 46); ctx.stroke();
+    const wv = Math.sin(t * 4) * 2; poly(ctx, [[px, py - 46], [px + 22, py - 41 + wv], [px, py - 34]], col, 'rgba(0,0,0,0.4)');
+    ctx.fillStyle = '#111'; ctx.font = 'bold 10px system-ui'; ctx.fillText(p.n, px + 4, py - 37.5);
+  }
+  const UNI = ['#5b6f3e', '#9a8458'], HELM = ['#46572f', '#7d6b45'], BAND = ['#5fb4ff', '#ff5a4a'];
+  function drawSoldierOld(u, x, y, t, sel) {
+    const [sx, sy0] = P(x, y), side = u.side;
+    const vz = u.vt > 0 ? Math.abs(Math.sin(u.vt * 7)) * 7 : 0, sy = sy0 - vz;
+    const fx = (Math.cos(u.fa) - Math.sin(u.fa)), fy = (Math.cos(u.fa) + Math.sin(u.fa)) * 0.5, fl = hyp(fx, fy) || 1, ux = fx / fl, uy = fy / fl;
+    if (sel) { ctx.strokeStyle = '#ffb547'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(sx, sy0, 9, 4.5, 0, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(sx + 3, sy0 + 1.5, 6, 3, 0, 0, 7); ctx.fill();
+    if (u.st === 'down' || u.stance === 'prone') {
+      const hx = sx + ux * 6, hy = sy - 3 + uy * 6, tx = sx - ux * 6, ty = sy - 3 - uy * 6;
+      ctx.strokeStyle = UNI[side]; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(tx, ty - 1.5); ctx.lineTo(hx, hy - 1.5); ctx.stroke();
+      ctx.fillStyle = HELM[side]; ctx.beginPath(); ctx.arc(hx + ux * 2, hy + uy * 2 - 1, 2.8, 0, 7); ctx.fill();
+      if (u.st === 'ok') { ctx.strokeStyle = '#222'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + ux * 7, hy + uy * 7); ctx.stroke(); }
+      if (u.st === 'down') { const a = 0.6 + 0.4 * Math.sin(t * 6); ctx.fillStyle = `rgba(230,50,50,${a})`; ctx.fillRect(sx - 1.5, sy - 18, 3, 9); ctx.fillRect(sx - 4.5, sy - 15, 9, 3); }
+    } else {
+      const hip = u.stance === 'crouch' ? 7 : 12, top = u.stance === 'crouch' ? 17 : 23;
+      const step = u.moving ? Math.sin(t * 14 + u.id) * 2.2 : 0;
+      ctx.strokeStyle = shade(UNI[side], 0.7); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx - 1, sy - hip); ctx.lineTo(sx - 2 + step, sy); ctx.moveTo(sx + 1, sy - hip); ctx.lineTo(sx + 2 - step, sy); ctx.stroke();
+      ctx.fillStyle = shade(UNI[side], 0.6); ctx.fillRect(sx - ux * 3 - 2.5, sy - top + 1, 5, 7); // เป้
+      ctx.fillStyle = UNI[side]; ctx.fillRect(sx - 3.5, sy - top, 7, top - hip + 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(sx, sy - top, 3.5, top - hip + 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(sx - 3.5, sy - top, 1.5, top - hip + 1);
+      ctx.fillStyle = BAND[side]; ctx.fillRect(sx - 3.5, sy - top + 2, 7, 1.6);
+      ctx.fillStyle = '#c99d7a'; ctx.beginPath(); ctx.arc(sx, sy - top - 2.5, 2.6, 0, 7); ctx.fill();
+      ctx.fillStyle = HELM[side]; ctx.beginPath(); ctx.arc(sx, sy - top - 3.2, 3.3, Math.PI, 0); ctx.fill();
+      ctx.fillRect(sx - 3.6, sy - top - 3.4, 7.2, 1.3);
+      const gy = sy - top + 5; ctx.strokeStyle = '#1e1e1c'; ctx.lineWidth = u.role === 'mg' ? 2.4 : 1.6;
+      ctx.beginPath(); ctx.moveTo(sx + ux * 1, gy); ctx.lineTo(sx + ux * (u.role === 'mg' ? 12 : 10), gy + uy * 6); ctx.stroke();
+      if (u.role === 'at') { ctx.strokeStyle = '#4a5233'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx - 5, sy - top + 1); ctx.lineTo(sx + 4, sy - top - 4); ctx.stroke(); }
+    }
+    if (u.st === 'ok' && u.sup > 0.8) { ctx.fillStyle = '#ffd54a'; ctx.font = 'bold 11px system-ui'; ctx.fillText('!', sx + 5, sy - 26); }
+  }
+
+
+  // =====================================================================
+  //  ภาพจากโมเดล 3 มิติ (เรนเดอร์ล่วงหน้าด้วย tools/sprites แล้วฝังในไฟล์) — ถ้าโหลดไม่ได้จะใช้ภาพร่างเดิม
+  //  สเกลตรงกับเกม: 1 ช่อง = 2 ม. = (32, 16) px แนวราบ, แนวตั้ง 1 ม. = 19.6 px
+  // =====================================================================
+  const ART = { spr: {}, ok: false, hk: null };
+  ART.ready = (async () => {
+    const S = window.SKSPR, jobs = [];
+    if (S) for (const [k, v] of Object.entries(S)) jobs.push(new Promise((res) => { const im = new Image(); im.onload = () => { ART.spr[k] = { im, ax: v.ax, ay: v.ay }; res(); }; im.onerror = res; im.src = v.u; }));
+    if (window.HOUSEKIT && window.IH && IH.HouseRender) { ART.hk = {}; for (const t of ['tile', 'asb']) jobs.push(IH.HouseRender.load(window.HOUSEKIT.types[t], window.HOUSEKIT.debris).then((r) => { ART.hk[t] = r; })); }
+    await Promise.all(jobs); ART.ok = true;
+  })();
+  const d8 = (a) => ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+  function spr(k, x, y, z) { const e = ART.spr[k]; if (!e) return false; const p = P(x, y, z); ctx.drawImage(e.im, Math.round(p[0] - e.ax), Math.round(p[1] - e.ay)); return true; }
+  function sprBox(k, x, y) { const e = ART.spr[k]; if (!e) return null; const p = P(x, y); return [p[0] - e.ax, p[1] - e.ay, e.im.width, e.im.height]; }
+
+  // ---------- ทหาร ----------
+  function poseKey(u) {
+    if (u.st === 'down') return 'down';
+    if (u.resc >= 0) { const v = G.um[u.resc]; if (v && v.dragBy === u.id) return 'pull'; }
+    if (u.stance === 'prone') return u.role === 'mg' ? 'prone_mg' : 'prone_rifle';
+    if (u.moving) return u.role === 'at' ? 'walk_at' : 'run_rifle';
+    if (u.stance === 'crouch') return u.role === 'at' ? 'kneel_at' : u.role === 'mg' ? 'stand_mg' : 'kneel_rifle';
+    return u.role === 'mg' ? 'stand_mg' : u.role === 'at' ? 'walk_at' : 'stand_rifle';
+  }
+  function drawSoldier(u, x, y, t, sel) {
+    const key = `s:${u.side}|${poseKey(u)}|${d8(u.fa)}`, e = ART.spr[key];
+    if (!e) return drawSoldierOld(u, x, y, t, sel);
+    const [sx, sy0] = P(x, y), vz = u.vt > 0 ? Math.abs(Math.sin(u.vt * 7)) * 7 : 0;
+    if (sel) { ctx.strokeStyle = '#ffb547'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(sx, sy0, 10, 5, 0, 0, 7); ctx.stroke(); }
+    // อยู่ในสนามเพลาะ: ตัวจมลง ~1 ม. เห็นแค่ช่วงอกเหนือขอบ
+    const inTr = G.trench[idx(x, y)] && u.st === 'ok' && u.stance !== 'prone', dz = inTr ? 19.6 : 0;
+    ctx.save();
+    if (inTr) { ctx.beginPath(); ctx.rect(sx - 40, sy0 - 80, 80, 80 + 3); ctx.clip(); }
+    ctx.drawImage(e.im, Math.round(sx - e.ax), Math.round(sy0 - vz + dz - e.ay));
+    ctx.restore();
+    if (u.st === 'down') { const a = 0.6 + 0.4 * Math.sin(t * 6); ctx.fillStyle = `rgba(230,50,50,${a})`; ctx.fillRect(sx - 1.5, sy0 - 22, 3, 9); ctx.fillRect(sx - 4.5, sy0 - 19, 9, 3); }
+    if (u.st === 'ok' && u.sup > 0.8) { ctx.fillStyle = '#ffd54a'; ctx.font = 'bold 11px system-ui'; ctx.fillText('!', sx + 6, sy0 - 38 + dz); }
+  }
+  // ---------- รถถัง: ฝ่ายเรา = แบบ M1, ศัตรู = แบบ T-72B3 (ตัวถัง 8 ทิศ × ป้อม 3 มุม) ----------
+  function drawTank(cx, cy, a, ta, side, wreck) {
+    const kind = side ? 't72' : 'm1', rr = wreck ? 'w' : Math.max(-1, Math.min(1, Math.round(wrap(ta - a) / (Math.PI / 4))));
+    if (!spr(`t:${kind}|${d8(a)}|${rr}`, cx, cy, 0)) drawTankOld(cx, cy, a, ta, side, wreck);
+  }
+  // ---------- ต้นไม้ / หิน / ป้อมสนาม ----------
+  const TREE_OAK = ['common-tree-1', 'common-tree-3', 'common-tree-5'], TREE_PINE = ['pine-4', 'pine-5'], BUSH = ['bush-common', 'bush-common-flowers'];
+  // ป่าจริงต้นไม้ใหญ่ห่างกัน ~4-6 ม.: ช่องป่าทุก 2x2 ช่อง (4x4 ม.) มีต้นใหญ่ 1 ต้น ที่เหลือเป็นพุ่มไม้หรือพื้นป่าโล่ง (ยังเป็นที่กำบังเหมือนเดิม)
+  function treeKey(x, y) {
+    const h = hash2(x, y, 77), h2 = hash2(y, x, 78), pine = vnoise(x * 0.11, y * 0.11, G.seed + 33) > 0.56;
+    const bx = x >> 1, by = y >> 1, pk = Math.floor(hash2(bx, by, 91) * 4), big = x === bx * 2 + (pk & 1) && y === by * 2 + (pk >> 1);
+    if (!big && h2 > 0.42) return null;
+    const l = !big ? BUSH : pine ? TREE_PINE : h2 < 0.08 ? ['twisted-tree-1'] : h2 > 0.97 ? ['dead-tree-1'] : TREE_OAK;
+    return `n:${l[Math.floor(h * 97) % l.length]}|${Math.floor(h * 1013) % 4}`;
+  }
+  function treePos(x, y) { return [x + 0.3 + hash2(x, y, 77) * 0.4, y + 0.3 + hash2(y, x, 78) * 0.4]; }
+  // ต้นไม้บังทหารที่อยู่ข้างหลัง: วาดโปร่งลง
+  function treeAlpha(k, tx, ty) {
+    const b = sprBox(k, tx, ty); if (!b) return 1;
+    for (const u of G.units) { if (u.dead || u.k !== 'inf' || u.x + u.y > tx + ty + 0.2 || tx + ty - (u.x + u.y) > 6) continue; const p = P(u.x, u.y); if (p[0] > b[0] + 6 && p[0] < b[0] + b[2] - 6 && p[1] - 20 > b[1] && p[1] - 20 < b[1] + b[3] - 8) return 0.45; }
+    return 1;
+  }
+  function drawTree(x, y, t) {
+    const k = treeKey(x, y), [tx, ty] = treePos(x, y);
+    if (!ART.ok) return drawTreeOld(x, y, t);
+    if (!k || !ART.spr[k]) return;
+    const a = treeAlpha(k, tx, ty); if (a < 1) ctx.globalAlpha = a;
+    spr(k, tx, ty, 0); ctx.globalAlpha = 1;
+  }
+  function drawRock(x, y) { const h = hash2(x, y, 9); if (!spr(`n:rock-medium-${1 + (Math.floor(h * 7) % 3)}|${Math.floor(h * 31) % 4}`, x + 0.5, y + 0.5, 0)) drawRockOld(x, y); }
+  function drawBag(x, y, dir) { if (!spr(`g:bag|${dir}|${hash2(x, y, 5) < 0.5 ? 0 : 1}`, x + 0.5, y + 0.5, 0)) drawBagOld(x, y, dir); }
+  function drawWall(x, y, dir, hp) { if (!spr(`g:wall|${dir}|${hp > 45 ? 'ok' : 'br'}|${hash2(x, y, 6) < 0.5 ? 0 : 1}`, x + 0.5, y + 0.5, 0)) drawWallOld(x, y, dir, hp); }
+  function drawRubble(x, y) { if (R.hruin && R.hruin.has(y * N + x)) return; if (!spr(`g:rub|${Math.floor(hash2(x, y, 4) * 3)}`, x + 0.5, y + 0.5, 0)) drawRubbleOld(x, y); }
+  // ---------- บ้าน: ประกอบจากชิ้นสไปรต์ ยิงตรงไหนพังตรงนั้น (src/house_damage.js + src/house_render.js) ----------
+  const hOrigin = (h) => [h.x + 2.5, h.y + 1.5]; // กลางตัวบ้าน (ระเบียงยื่นไปทาง +y)
+  function hState(h) {
+    let st = R.hs[h.id];
+    if (!st) { const K = ART.hk[h.type]; st = R.hs[h.id] = { S: IH.HouseDamage.create(K.kit, h.id * 7919 + G.seed), K, dirty: true, cv: null }; }
+    return st;
+  }
+  function composeHouse(st) {
+    if (!st.cv) {
+      let x0 = 0, y0 = 0, x1 = 0, y1 = 0; for (const o of st.K.order) { const c = o.c; x0 = Math.min(x0, -c.ax); y0 = Math.min(y0, -c.ay); x1 = Math.max(x1, c.w - c.ax); y1 = Math.max(y1, c.h - c.ay); }
+      const m = 50; st.cv = document.createElement('canvas'); st.cv.width = Math.ceil(x1 - x0 + 2 * m); st.cv.height = Math.ceil(y1 - y0 + 2 * m); st.ox = Math.round(-x0 + m); st.oy = Math.round(-y0 + m);
+    }
+    const c = st.cv.getContext('2d'); c.clearRect(0, 0, st.cv.width, st.cv.height); IH.HouseRender.draw(c, st.K, st.S, st.ox, st.oy); st.dirty = false;
+  }
+  function drawHouse(h) {
+    if (!ART.hk || !h.type || !ART.hk[h.type]) { if (h.alive) drawHouseOld(h); return; }
+    const st = hState(h); if (st.dirty) composeHouse(st);
+    const p = P(...hOrigin(h)); ctx.drawImage(st.cv, Math.round(p[0] - st.ox), Math.round(p[1] - st.oy));
+  }
+  // ความเสียหายของบ้านตามเหตุการณ์ในระบบจำลอง (เป็นแค่ภาพ ไม่กระทบผลการจำลอง)
+  function houseHit(h, p, kind) { if (!ART.hk || !h.type) return; const st = hState(h); IH.HouseDamage.hit(st.S, { p, kind }); st.dirty = true; }
+  function houseBoom(e) {
+    const kind = e.dmg === 130 ? 'grenade' : e.dmg === 50 || e.dmg === 40 ? 'heat' : 'he120';
+    for (const h of G.houses) { const [ox, oy] = hOrigin(h), lx = (e.x - ox) * 2, lz = (e.y - oy) * 2; if (Math.abs(lx) < 9 && Math.abs(lz) < 9) houseHit(h, [lx, 0.9, lz], kind); }
+  }
+  function houseCollapse(e) {
+    for (const h of G.houses) {
+      if (h.alive || (R.hruinDone && R.hruinDone.has(h.id))) continue;
+      (R.hruinDone = R.hruinDone || new Set()).add(h.id);
+      if (!ART.hk || !h.type) continue; const m = ART.hk[h.type].kit.meta;
+      // บ้านถล่ม: หลังคายุบเกือบทั้งหลัง ผนังเหลือเป็นท่อนๆ (ไม่ใช่หายทั้งหลัง)
+      const pts = [[-m.w / 2.6, 1.6, m.d / 2], [m.w / 2.6, 1.4, m.d / 2], [0, 2.2, m.d / 2], [m.w / 2, 1.5, -m.d / 4], [m.w / 2, 1.8, m.d / 4]];
+      for (const fx of [-0.33, 0, 0.33]) for (const fz of [-0.2, 0.25]) pts.push([fx * m.w, m.top + 0.6, fz * m.d]);
+      for (const p of pts) houseHit(h, p, 'he155');
+      for (let y = h.y; y < h.y + h.d; y++) for (let x = h.x; x < h.x + h.w; x++) (R.hruin = R.hruin || new Set()).add(y * N + x);
+    }
+  }
+  // กระสุนที่พลาดไปโดนบ้าน: ปูนกะเทาะตรงจุด (เฉพาะด้านที่กล้องเห็น)
+  function houseBullet(e, x1, y1) {
+    const i = idx(x1, y1); if (!inb(x1, y1) || G.obj[i] !== HOUSE) return; const h = G.houses[G.hid[i]]; if (!h || !ART.hk || !h.type) return;
+    const m = ART.hk[h.type].kit.meta, [ox, oy] = hOrigin(h), lx = (x1 - ox) * 2, lz = (y1 - oy) * 2, sx = (e.x0 - ox) * 2, sz = (e.y0 - oy) * 2, y = 0.7 + Math.random() * 2.3;
+    if (sz > m.d / 2) houseHit(h, [clamp(lx, -m.w / 2, m.w / 2), y, m.d / 2], 'bullet');
+    else if (sx > m.w / 2) houseHit(h, [m.w / 2, y, clamp(lz, -m.d / 2, m.d / 2)], 'bullet');
+  }
+
+  // ---------- เอฟเฟกต์ ----------
+  function takeEvents() {
+    for (const e of G.ev) {
+      if (e.k === 'sh') {
+        let x1 = e.x1, y1 = e.y1, z1 = 10;
+        if (!e.hit) { x1 += (Math.random() - 0.5) * 1.4; y1 += (Math.random() - 0.5) * 1.4; z1 = Math.random() * 12; R.parts.push({ x: x1, y: y1, z: 0, vx: 0, vy: 0, vz: 10, life: 0.4, max: 0.4, r: 2.5, c: '150,130,100' }); houseBullet(e, x1, y1); }
+        R.fx.push({ k: 'tr', x0: e.x0, y0: e.y0, z0: e.tank ? 20 : 15, x1, y1, z1, life: 0.08, c: e.mg ? '255,200,110' : '255,235,170' });
+        R.fx.push({ k: 'mz', x: e.x0, y: e.y0, z: e.tank ? 20 : 15, life: 0.05 });
+      } else if (e.k === 'boom') {
+        R.fx.push({ k: 'boom', x: e.x, y: e.y, r: e.r, life: 0.45, max: 0.45 }); houseBoom(e);
+        R.shake = Math.min(10, (R.shake || 0) + e.r * 1.6);
+        for (let k = 0; k < 6 + e.r * 4; k++) R.parts.push({ x: e.x + (Math.random() - 0.5) * e.r * 0.5, y: e.y + (Math.random() - 0.5) * e.r * 0.5, z: 4, vx: (Math.random() - 0.5) * 0.6, vy: (Math.random() - 0.5) * 0.6, vz: 12 + Math.random() * 14, life: 2 + Math.random() * 2, max: 4, r: 6 + e.r * 4 * Math.random(), c: Math.random() < 0.5 ? '70,66,60' : '110,100,88', smoke: 1 });
+        for (let k = 0; k < 8; k++) R.parts.push({ x: e.x, y: e.y, z: 2, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, vz: 30 + Math.random() * 40, life: 0.9, max: 0.9, r: 1.6, c: '60,48,36', grav: 1 });
+      } else if (e.k === 'col') {
+        houseCollapse(e);
+        R.shake = Math.min(12, (R.shake || 0) + 6);
+        for (let k = 0; k < 26; k++) R.parts.push({ x: e.x + (Math.random() - 0.5) * e.w, y: e.y + (Math.random() - 0.5) * e.d, z: 6, vx: (Math.random() - 0.5) * 0.8, vy: (Math.random() - 0.5) * 0.8, vz: 8 + Math.random() * 10, life: 3 + Math.random() * 2, max: 5, r: 10 + Math.random() * 12, c: '165,150,125', smoke: 1 });
+      } else if (e.k === 'tf' || e.k === 'rkf') {
+        const a = e.a !== undefined ? e.a : e.fa;
+        R.fx.push({ k: 'mz', x: e.x + Math.cos(a) * (e.k === 'tf' ? 3.1 : 0.3), y: e.y + Math.sin(a) * (e.k === 'tf' ? 3.1 : 0.3), z: e.k === 'tf' ? 19 : 17, life: 0.12, big: 1 });
+        for (let k = 0; k < 5; k++) R.parts.push({ x: e.x - Math.cos(a) * 0.4, y: e.y - Math.sin(a) * 0.4, z: 14, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, vz: 6, life: 1.4, max: 1.4, r: 6, c: '190,185,175', smoke: 1 });
+      } else if (e.k === 'tree' || e.k === 'crush') {
+        if (e.k === 'tree') { const i = idx(e.x, e.y); if (!R.fallen.has(i)) R.fallen.set(i, Math.random() < 0.6 ? 'snap' : 'burnt'); }
+        for (let k = 0; k < 6; k++) R.parts.push({ x: e.x, y: e.y, z: 10, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, vz: 15 + Math.random() * 10, life: 0.8, max: 0.8, r: 2, c: e.k === 'tree' ? '70,100,40' : '150,130,95', grav: 1 });
+      }
+    }
+    G.ev.length = 0;
+    if (R.parts.length > 700) R.parts.splice(0, R.parts.length - 700);
+  }
+  function drawFx(dt) {
+    for (const p of R.parts) {
+      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.grav) { p.vz -= 90 * dt; if (p.z < 0) { p.z = 0; p.vz = 0; p.vx *= 0.5; p.vy *= 0.5; } }
+      else if (p.smoke) { p.vz *= 0.98; p.r += dt * 4; }
+      const [px, py] = P(p.x, p.y, p.z); const a = Math.max(0, p.life / p.max) * (p.smoke ? 0.55 : 0.9);
+      ctx.fillStyle = `rgba(${p.c},${a})`; ctx.beginPath(); ctx.arc(px, py, p.r, 0, 7); ctx.fill();
+    }
+    R.parts = R.parts.filter((p) => p.life > 0);
+    for (const f of R.fx) {
+      f.life -= dt;
+      if (f.k === 'tr') { const a = P(f.x0, f.y0, f.z0), b = P(f.x1, f.y1, f.z1); ctx.strokeStyle = `rgba(${f.c},${Math.max(0, f.life / 0.08)})`; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+      else if (f.k === 'mz') { const [px, py] = P(f.x, f.y, f.z); ctx.fillStyle = 'rgba(255,220,120,0.9)'; ctx.beginPath(); ctx.arc(px, py, f.big ? 9 : 3, 0, 7); ctx.fill(); }
+      else if (f.k === 'boom') {
+        const k = 1 - f.life / f.max, [px, py] = P(f.x, f.y, 4), rad = (12 + f.r * 16) * (0.4 + k * 0.8);
+        const g = ctx.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(255,240,180,${1 - k})`); g.addColorStop(0.4, `rgba(255,150,50,${0.85 * (1 - k)})`); g.addColorStop(1, 'rgba(120,50,20,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, rad, rad * 0.75, 0, 0, 7); ctx.fill();
+      }
+    }
+    R.fx = R.fx.filter((f) => f.life > 0);
+  }
+
+  // ---------- เฟรม ----------
+  function screenToWorld(sx, sy) {
+    const px = (sx - cam.x) / cam.z, py = (sy - cam.y) / cam.z;
+    const a = (px - OXc) / (TW / 2), b = (py - PAD) / (TH / 2); return [(a + b) / 2, (b - a) / 2];
+  }
+  function render(alpha, dt, t) {
+    if (R.gfor !== G) buildGround();
+    while (R.mi < G.marks.length) stamp(G.marks[R.mi++]);
+    takeEvents();
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#0b1118'; ctx.fillRect(0, 0, W, H);
+    let shx = 0, shy = 0; if (R.shake > 0.1) { shx = (Math.random() - 0.5) * R.shake; shy = (Math.random() - 0.5) * R.shake; R.shake *= Math.pow(0.02, dt); }
+    ctx.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, DPR * (cam.x + shx), DPR * (cam.y + shy));
+    ctx.drawImage(R.gc, 0, 0);
+    const cs = [screenToWorld(0, 0), screenToWorld(W, 0), screenToWorld(0, H), screenToWorld(W, H)];
+    const x0 = Math.max(0, Math.floor(Math.min(...cs.map((c) => c[0]))) - 3), x1 = Math.min(N - 1, Math.ceil(Math.max(...cs.map((c) => c[0]))) + 3);
+    const y0 = Math.max(0, Math.floor(Math.min(...cs.map((c) => c[1]))) - 3), y1 = Math.min(N - 1, Math.ceil(Math.max(...cs.map((c) => c[1]))) + 3);
+    // ขุดค้างอยู่
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const d = G.dig[y * N + x]; if (d > 0 && d < 1) { ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, OXc, PAD); ctx.fillStyle = `rgba(80,62,42,${0.3 + d * 0.5})`; ctx.beginPath(); ctx.arc(x + 0.5, y + 0.5, 0.2 + d * 0.35, 0, 7); ctx.fill(); ctx.restore(); } }
+    // วงจุดยึด
+    for (const p of G.pts) {
+      ctx.save(); ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, OXc, PAD);
+      const col = p.own === 0 ? '95,180,255' : p.own === 1 ? '255,90,74' : '230,230,230';
+      ctx.fillStyle = `rgba(${col},0.08)`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+      ctx.setLineDash([0.4, 0.3]); ctx.strokeStyle = `rgba(${col},0.6)`; ctx.lineWidth = 0.07; ctx.stroke(); ctx.setLineDash([]);
+      if (Math.abs(p.prog) > 0.01) { ctx.strokeStyle = p.prog > 0 ? 'rgba(95,180,255,0.9)' : 'rgba(255,90,74,0.9)'; ctx.lineWidth = 0.14; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 0.15, -Math.PI / 2, -Math.PI / 2 + Math.abs(p.prog) * Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+    }
+    for (const c of G.corpses) { const [px, py] = P(c.x, c.y); ctx.fillStyle = 'rgba(60,20,16,0.35)'; ctx.beginPath(); ctx.ellipse(px, py, 8, 3.5, 0, 0, 7); ctx.fill(); if (!spr(`s:${c.side}|down|${d8(c.fa)}`, c.x, c.y, 0)) { ctx.strokeStyle = shade(UNI[c.side], 0.55); ctx.lineWidth = 4.5; ctx.lineCap = 'round'; const fx = Math.cos(c.fa) - Math.sin(c.fa), fy = (Math.cos(c.fa) + Math.sin(c.fa)) * 0.5; ctx.beginPath(); ctx.moveTo(px - fx * 4, py - 2 - fy * 4); ctx.lineTo(px + fx * 4, py - 2 + fy * 4); ctx.stroke(); } }
+    // ของที่ต้องเรียงความลึก
+    const L = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const o = G.obj[y * N + x]; if (o && o !== HOUSE) L.push({ k: x + y + 1, o, x, y }); }
+    for (const h of G.houses) if (h.alive || ART.hk) L.push({ k: h.x + h.y + 4.5, h });
+    for (const [i, kd] of R.fallen) { const x = i % N, y = (i / N) | 0; if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && G.obj[i] !== TREE) L.push({ k: x + y + 1, fl: kd, x, y }); }
+    for (const p of G.pts) L.push({ k: p.x + p.y, p });
+    const selSq = R.sel.sq, selTk = R.sel.tk;
+    for (const u of G.units) {
+      const ix = u.px + (u.x - u.px) * alpha, iy = u.py + (u.y - u.py) * alpha;
+      L.push({ k: ix + iy + (u.k === 'tank' ? 0.5 : 0), u, ix, iy });
+    }
+    L.sort((a, b) => a.k - b.k);
+    for (const e of L) {
+      if (e.u) {
+        const u = e.u;
+        if (u.k === 'tank') {
+          const a = u.pa + wrap(u.a - u.pa) * alpha, ta = u.pta + wrap(u.ta - u.pta) * alpha;
+          if (selTk.has(u.id)) { const [px, py] = P(e.ix, e.iy); ctx.strokeStyle = '#ffb547'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py, 66, 33, 0, 0, 7); ctx.stroke(); }
+          drawTank(e.ix, e.iy, a, ta, u.side, false);
+          if (u.hp < u.max) { const [px, py] = P(e.ix, e.iy, 44); ctx.fillStyle = '#1e2a36'; ctx.fillRect(px - 20, py, 40, 4); ctx.fillStyle = u.side ? '#ff6a5a' : '#5fb4ff'; ctx.fillRect(px - 20, py, 40 * u.hp / u.max, 4); }
+        } else drawSoldier(u, e.ix, e.iy, t, selSq.has(u.sq));
+      } else if (e.h) drawHouse(e.h);
+      else if (e.fl) { const [tx, ty] = treePos(e.x, e.y); spr(`n:dmg|${e.fl}`, tx, ty, 0); }
+      else if (e.p) {
+        drawFlag(e.p, t);
+      } else {
+        const { o, x, y } = e, i = y * N + x;
+        if (o === BAG) drawBag(x, y, G.odir[i]); else if (o === WALL) drawWall(x, y, G.odir[i], G.ohp[i]); else if (o === TREE) drawTree(x, y, t);
+        else if (o === ROCK) drawRock(x, y); else if (o === RUBBLE) drawRubble(x, y); else if (o === WRECK) drawTank(x + 0.5, y + 0.5, (G.odir[i] & 7) * 0.785, (G.odir[i] & 7) * 0.785, G.odir[i] >= 8 ? 1 : 0, true);
+      }
+    }
+    for (const p of G.proj) {
+      if (p.k === 'gr') { const f = Math.min(1, p.t / p.T), [px, py] = P(p.x, p.y, 14 + Math.sin(f * Math.PI) * 50); ctx.fillStyle = '#2a2f22'; ctx.beginPath(); ctx.arc(px, py, 2.5, 0, 7); ctx.fill(); }
+      else { const [px, py] = P(p.x, p.y, 16); ctx.fillStyle = p.k === 'rk' ? '#ffcc66' : '#fff2b0'; ctx.beginPath(); ctx.arc(px, py, p.k === 'rk' ? 3 : 2.5, 0, 7); ctx.fill(); if (p.k === 'rk') R.parts.push({ x: p.x, y: p.y, z: 16, vx: 0, vy: 0, vz: 2, life: 0.8, max: 0.8, r: 3, c: '200,200,200', smoke: 1 }); }
+    }
+    drawFx(dt);
+    for (const m of R.marks) { m.life -= dt; const [px, py] = P(m.x, m.y), k = m.life / 0.8; ctx.strokeStyle = m.dig ? `rgba(220,170,90,${k})` : `rgba(255,181,71,${k})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py, 18 * (1.4 - k * 0.4), 9 * (1.4 - k * 0.4), 0, 0, 7); ctx.stroke(); }
+    R.marks = R.marks.filter((m) => m.life > 0);
+  }
+
+  // =====================================================================
+  //  UI
+  // =====================================================================
+  const $ = (id) => document.getElementById(id);
+  function cmd(type, a) { issue(G, 0, type, a); }
+  function selIds() { return { sq: [...R.sel.sq].filter((id) => G.sqm[id]), tk: [...R.sel.tk].filter((id) => G.um[id]) }; }
+  function hasSel() { const s = selIds(); return s.sq.length + s.tk.length > 0; }
+  function pick(sx, sy) {
+    let best = null, bs = 1;
+    for (const u of G.units) {
+      const p = P(u.x, u.y), px = p[0] * cam.z + cam.x, py = p[1] * cam.z + cam.y;
+      const lift = (u.k === 'tank' ? 18 : 12) * cam.z, lim = u.k === 'tank' ? Math.max(30, 60 * cam.z) : Math.max(18, 16 * cam.z);
+      const s = hyp(px - sx, py - lift - sy) / lim; if (s < bs) { bs = s; best = u; }
+    }
+    return best;
+  }
+  function onTap(sx, sy, button, shift) {
+    if (!G || G.over >= 0) return;
+    const w = screenToWorld(sx, sy);
+    if (button === 2) { if (hasSel()) { const s = selIds(); cmd('move', { sq: s.sq, tk: s.tk, x: w[0], y: w[1] }); R.marks.push({ x: w[0], y: w[1], life: 0.8 }); } return; }
+    const u = pick(sx, sy);
+    if (u && u.side === 0 && !R.dig) {
+      if (!shift) { R.sel.sq.clear(); R.sel.tk.clear(); }
+      if (u.k === 'inf') { R.sel.sq.has(u.sq) && shift ? R.sel.sq.delete(u.sq) : R.sel.sq.add(u.sq); } else R.sel.tk.add(u.id);
+      updateHud(true); return;
+    }
+    if (!hasSel()) return;
+    const s = selIds();
+    if (R.dig) { cmd('dig', { sq: s.sq, x: w[0], y: w[1] }); R.marks.push({ x: w[0], y: w[1], life: 0.8, dig: 1 }); R.dig = false; }
+    else { cmd('move', { sq: s.sq, tk: s.tk, x: w[0], y: w[1] }); R.marks.push({ x: w[0], y: w[1], life: 0.8 }); }
+    updateHud(true);
+  }
+  // ตัวชี้: แตะ = เลือก/สั่ง, ลาก = เลื่อนจอ, สองนิ้ว = ซูม
+  const ptrs = new Map(); let drag = null, pinch = null;
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: hyp(a.x - b.x, a.y - b.y), z: cam.z }; drag = null; }
+    else if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, button: e.button, shift: e.shiftKey };
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = hyp(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      zoomAt(mx, my, clamp(pinch.z * d / (pinch.d || 1), 0.35, 2.2)); return;
+    }
+    if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (hyp(dx, dy) > 8) drag.moved = true; if (drag.moved) { cam.x = drag.cx + dx; cam.y = drag.cy + dy; clampCam(); } }
+  });
+  const up = (e) => {
+    if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+    if (pinch) { if (ptrs.size === 0) pinch = null; drag = null; return; }
+    if (drag && !drag.moved) onTap(e.clientX, e.clientY, drag.button, drag.shift);
+    drag = null;
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); drag = null; if (!ptrs.size) pinch = null; });
+  function zoomAt(sx, sy, z) { const w = [(sx - cam.x) / cam.z, (sy - cam.y) / cam.z]; cam.z = z; cam.x = sx - w[0] * z; cam.y = sy - w[1] * z; clampCam(); }
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, clamp(cam.z * Math.pow(0.999, e.deltaY), 0.35, 2.2)); }, { passive: false });
+  const keys = new Set();
+  addEventListener('keydown', (e) => {
+    keys.add(e.key.toLowerCase());
+    if (e.key === ' ') { R.paused = !R.paused; updateHud(true); e.preventDefault(); }
+    if (e.key === 'Escape') { R.sel.sq.clear(); R.sel.tk.clear(); R.dig = false; updateHud(true); }
+    if (e.key === 'f' || e.key === 'F') $('bDig').click();
+    const n = parseInt(e.key, 10); if (n >= 1 && n <= 9 && G) { const mine = G.sqs.filter((q) => q.side === 0); if (mine[n - 1]) { if (!e.shiftKey) { R.sel.sq.clear(); R.sel.tk.clear(); } R.sel.sq.add(mine[n - 1].id); updateHud(true); } }
+  });
+  addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+  $('bSquad').onclick = () => cmd('buy', { kind: 'squad' });
+  $('bTank').onclick = () => cmd('buy', { kind: 'tank' });
+  $('bDig').onclick = () => { if (!selIds().sq.length) { flash('เลือกหมู่ทหารก่อน'); return; } R.dig = !R.dig; updateHud(true); };
+  $('bRetreat').onclick = () => { const s = selIds(); if (s.sq.length) cmd('retreat', { sq: s.sq }); };
+  $('bAll').onclick = () => { R.sel.sq.clear(); R.sel.tk.clear(); for (const q of G.sqs) if (q.side === 0) R.sel.sq.add(q.id); for (const u of G.units) if (u.k === 'tank' && u.side === 0) R.sel.tk.add(u.id); updateHud(true); };
+  $('bPause').onclick = () => { R.paused = !R.paused; updateHud(true); };
+  $('bSpeed').onclick = () => { R.speed = R.speed === 1 ? 2 : R.speed === 2 ? 0.5 : 1; updateHud(true); };
+  $('bHelp').onclick = () => { $('help').style.display = 'grid'; R.paused = true; };
+  $('bStart').onclick = () => { $('help').style.display = 'none'; R.paused = false; updateHud(true); };
+  $('bRestart').onclick = () => start(((Math.random() * 1e9) | 0) + 1);
+  let flashT = 0; function flash(s) { $('hint').textContent = s; flashT = 2; }
+
+  let lastSig = '';
+  function updateHud(force) {
+    if (!G) return;
+    $('t0').style.width = (G.tickets[0] / 3) + '%'; $('t1').style.width = (G.tickets[1] / 3) + '%';
+    $('t0n').textContent = Math.ceil(G.tickets[0]); $('t1n').textContent = Math.ceil(G.tickets[1]);
+    $('cp').textContent = Math.floor(G.cp[0]);
+    $('flags').innerHTML = G.pts.map((p) => `<span style="background:${p.own === 0 ? '#2f6da0' : p.own === 1 ? '#a0392f' : '#3a4654'}">${p.n}</span>`).join('');
+    $('bSquad').disabled = G.cp[0] < COST.squad; $('bTank').disabled = G.cp[0] < COST.tank;
+    $('bDig').classList.toggle('on', R.dig); $('bPause').textContent = R.paused ? '▶' : '⏸'; $('bSpeed').textContent = 'x' + R.speed;
+    const mine = G.sqs.filter((q) => q.side === 0), tanks = G.units.filter((u) => u.k === 'tank' && u.side === 0);
+    for (const id of [...R.sel.sq]) if (!G.sqm[id]) R.sel.sq.delete(id);
+    for (const id of [...R.sel.tk]) if (!G.um[id]) R.sel.tk.delete(id);
+    const html = mine.map((q, k) => {
+      const ms = q.mem.map((id) => G.um[id]).filter(Boolean), ok = ms.filter((u) => u.st === 'ok'), down = ms.length - ok.length;
+      const pin = ok.filter((u) => u.sup > 0.8).length > ok.length / 2;
+      const st = q.mode === 'retreat' ? 'กำลังถอย' : q.mode === 'dig' ? 'ขุดสนามเพลาะ' : pin ? 'ถูกกดดัน!' : q.mode === 'move' ? 'กำลังเดิน' : 'ตั้งรับ';
+      const mc = q.morale > 0.6 ? '#7fd07f' : q.morale > 0.35 ? '#e8c050' : '#e06050';
+      return `<div class="sq panel${R.sel.sq.has(q.id) ? ' sel' : ''}" data-sq="${q.id}"><b>${k + 1}. ${q.name}</b> ${ok.length}👤${down ? ` <span style="color:#ff7070">✚${down}</span>` : ''}<div class="st">${st}</div><div class="m"><i style="width:${q.morale * 100}%;background:${mc}"></i></div></div>`;
+    }).join('') + tanks.map((t) => `<div class="sq panel${R.sel.tk.has(t.id) ? ' sel' : ''}" data-tk="${t.id}"><b>รถถัง</b><div class="st">${t.moving ? 'กำลังเคลื่อนที่' : 'พร้อมยิง'}</div><div class="m"><i style="width:${t.hp / t.max * 100}%;background:#5fb4ff"></i></div></div>`).join('');
+    if (force || html !== lastSig) { $('squads').innerHTML = html; lastSig = html; }
+    if (flashT <= 0) $('hint').textContent = R.dig ? 'แตะพื้นตรงที่จะขุดสนามเพลาะ' : hasSel() ? 'แตะพื้นเพื่อสั่งเดิน' : '';
+    if (G.over >= 0 && $('end').style.display !== 'grid') {
+      $('end').style.display = 'grid'; $('endT').textContent = G.over === 0 ? 'ชนะ!' : 'แพ้';
+      $('endS').textContent = `แต้มเหลือ เรา ${Math.ceil(G.tickets[0])} · ศัตรู ${Math.ceil(G.tickets[1])} · เวลา ${Math.floor(G.time / 60)}:${String(Math.floor(G.time % 60)).padStart(2, '0')}`;
+    }
+  }
+  $('squads').addEventListener('click', (e) => {
+    const el = e.target.closest('.sq'); if (!el) return;
+    if (!e.shiftKey) { R.sel.sq.clear(); R.sel.tk.clear(); }
+    if (el.dataset.sq) R.sel.sq.add(+el.dataset.sq); if (el.dataset.tk) R.sel.tk.add(+el.dataset.tk);
+    updateHud(true);
+  });
+  $('squads').addEventListener('dblclick', (e) => {
+    const el = e.target.closest('.sq'); if (!el) return;
+    if (el.dataset.sq) { const ms = members(G, G.sqm[+el.dataset.sq] || { mem: [] }); if (ms[0]) lookAt(ms[0].x, ms[0].y); }
+    if (el.dataset.tk) { const t = G.um[+el.dataset.tk]; if (t) lookAt(t.x, t.y); }
+  });
+
+  function start(seed) {
+    G = newGame(seed, { auto: qs.get('auto') === '1' });
+    R.sel.sq.clear(); R.sel.tk.clear(); R.dig = false; R.fx = []; R.parts = []; R.marks = []; R.hs = {}; R.fallen = new Map(); R.hruin = new Set(); R.hruinDone = new Set();
+    $('end').style.display = 'none';
+    cam.z = W < 700 ? 0.62 : 0.95; lookAt(N / 2, N - 10);
+    updateHud(true);
+  }
+  const qs = new URLSearchParams(location.search);
+  window.SK = { ART, newGame, step, issue, serialize, deserialize, hashG, infCost, tankCost, N, COST,
+    get G() { return G; }, set G(v) { G = v; }, start, lookAt, cam, consts: { WALL, HOUSE, TREE, ROCK, WRECK, BAG },
+    // สำหรับหน้าตรวจโมเดล: วาดชิ้นเดียวกับในเกมลง canvas อื่น
+    art: { setCtx(c) { ctx = c; }, setGround(c) { R.gctx = c; }, P, TW, TH, tileSpace, stamp, drawSoldier, drawTank, drawHouse, drawBag, drawWall, drawTree, drawRock, drawRubble, drawFlag } };
+  if (window.GALLERY) return;
+  resize(); addEventListener('resize', resize);
+  ART.ready.then(() => {
+    $('load').style.display = 'none';
+    start(parseInt(qs.get('seed'), 10) || ((Math.random() * 1e9) | 0) + 1);
+    if (qs.get('nohelp') !== '1') { $('help').style.display = 'grid'; R.paused = true; updateHud(true); }
+    requestAnimationFrame(frame);
+  });
+
+  let last = performance.now(), acc = 0, hudT = 0, fpsN = 0, fpsT = 0;
+  function frame(now) {
+    const dt = Math.min(0.25, (now - last) / 1000); last = now;
+    const pan = 600 * dt;
+    if (keys.has('a') || keys.has('arrowleft')) cam.x += pan; if (keys.has('d') || keys.has('arrowright')) cam.x -= pan;
+    if (keys.has('w') || keys.has('arrowup')) cam.y += pan; if (keys.has('s') || keys.has('arrowdown')) cam.y -= pan;
+    if (keys.size) clampCam();
+    if (!R.paused && G.over < 0) { acc += dt * R.speed; let n = 0; while (acc >= STEP && n++ < 8) { step(G); acc -= STEP; } if (acc > STEP) acc = 0; }
+    render(R.paused ? 1 : clamp(acc / STEP, 0, 1), R.paused ? 0 : dt, now / 1000);
+    flashT -= dt; hudT -= dt; fpsN++; fpsT += dt;
+    if (fpsT > 0.5) { R.fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
+    if (hudT <= 0) { hudT = 0.25; updateHud(false); $('dbg').textContent = `fps ${R.fps}\nหน่วย ${G.units.length}\nเวลา ${G.time.toFixed(0)}s`; }
+    requestAnimationFrame(frame);
+  }
+
+})();
+</script>
+</body>
+</html>

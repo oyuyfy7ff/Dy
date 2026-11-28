@@ -38,7 +38,11 @@
   ตรรกะความเสียหาย `src/house_damage.js` (IH.HouseDamage: create/hit/visible, คำนวณซ้ำได้ผลเดิม) + ตัววาด `src/house_render.js` (IH.HouseRender: load/draw/pick)
   สร้างใหม่: `node go.js ./genHouseKit.js` แล้ว `python3 tools/build_house_review.py`
 - ผู้ใช้เคยขอ "ทำให้เหมือนเกมต้นฉบับ (Defilade) ที่สุด" → ตอบไปแล้วว่าทำได้แค่แนว/ระบบเกม ไม่ลอกหน้าตา
-- ที่ยังค้าง: ยังไม่ได้ใส่ภาพชุดนี้ลง `proto/Skirmish.html`
+- **ผู้ใช้สั่งให้ใส่โมเดลชุดในหน้าตรวจลงเกมแล้ว (ถือว่าผ่าน)** → `proto/Skirmish.html` ใช้ภาพชุดใหม่ทั้งหมด:
+  ทหาร 8 ทิศทุกท่า, รถถัง M1/T-72 + ซาก, บ้านแยกชิ้นพังตรงจุด (ระเบิด/กระสุนพลาด/บ้านถล่ม), ต้นไม้/พุ่ม/หิน (ป่าห่างแบบจริง 1 ต้นใหญ่/4x4 ม.),
+  กระสอบทราย/กำแพงหิน 2 ม. ทั้งสองแนว (`assets/sprites/game.json` จาก `tools/sprites/genGame.js`), หลุมระเบิด
+  **โค้ดต้นแบบแก้ที่ `proto/skirmish.src.html` แล้วรัน `python3 tools/build_skirmish.py`** (ดึงภาพจาก ClassicArtReview + housekit + game.json → ไฟล์เดียว ~3.8 MB)
+- ที่ยังค้างในเกม: สนามเพลาะยังเป็นภาพร่าง (ต้องทำชิ้นสนามเพลาะต่อกันเป็นแนว), ป้อมรถถังมีแค่ 3 มุม (±45°), โครงจันทันบ้านถล่มยังไม่พัง, ผู้ใช้อยากได้เครื่องบินรบ
 
 หน้าตรวจเก่า (แทนที่ด้วยข้างบนแล้ว): `review/IsoReview.html`, `review/ProtoModelReview.html` (ภาพแบบร่างที่ใช้ในต้นแบบตอนนี้)
 
@@ -101,7 +105,7 @@ iron-horizon/
   review/ClassicArtReview.html หน้าตรวจงานภาพชุดใหม่ (3 มิติเรนเดอร์เป็นสไปรต์) — ตัวหลักตอนนี้
   review/HouseDamageReview.html หน้าตรวจบ้านพังตรงจุด แตะยิงได้ (สร้างด้วย tools/build_house_review.py จาก house_damage_review.src.html)
   review/ProtoModelReview.html หน้าตรวจภาพแบบร่างของต้นแบบ (สร้างด้วย tools/build_proto_review.py)
-  proto/Skirmish.html          ต้นแบบเกมแนวใหม่ เล่นได้ (ไฟล์เดียว)
+  proto/skirmish.src.html      โค้ดต้นแบบเกมแนวใหม่ (แก้ที่นี่) → tools/build_skirmish.py → proto/Skirmish.html (ไฟล์เดียว เล่นได้)
   docs/realism.md              มาตรฐานความสมจริง: ขนาด/โครงสร้างของจริง + แหล่งอ้างอิง (อ่านก่อนทำโมเดลทุกครั้ง)
   assets/models/               โมเดล 3 มิติ CC0 (soldier-swat.glb, nature/*.glb) + CREDITS.md
   tools/sprites/               ระบบเรนเดอร์สไปรต์ 3 มิติ (house3d.js มี fence() สำหรับรั้วด้วย) (ดู README.md ในโฟลเดอร์):

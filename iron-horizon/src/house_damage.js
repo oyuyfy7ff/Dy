@@ -12,6 +12,7 @@
   // ค่าทั้งหมดประมาณการ ยังไม่ยืนยัน (ดู docs/realism.md)
   const WEAPONS = {
     bullet: { name: 'ปืนเล็ก 5.56/7.62', r: 0, spall: 0.16, glass: 0.25, frag: 0 },
+    grenade: { name: 'ระเบิดมือ', r: 0, spall: 0.45, glass: 3, frag: 6 },
     heat: { name: 'RPG-7 (หัวรบต่อสู้รถถัง)', r: 0.3, spall: 0.6, glass: 3, frag: 4 },
     he120: { name: 'รถถัง 120 มม. ระเบิดแรงสูง', r: 0.65, spall: 1.15, glass: 8, frag: 10 },
     he155: { name: 'ปืนใหญ่ 155 มม.', r: 1.6, spall: 2.4, glass: 20, frag: 40 },
