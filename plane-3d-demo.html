@@ -13,6 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:#8fc6ea;color:#fff;font:15px/1.4 Sarabun,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#stage{position:fixed;left:0;top:0;width:100vw;height:100vh;overflow:hidden;transform-origin:0 0}
 #cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .hud{position:fixed;left:0;right:0;top:0;padding-top:calc(env(safe-area-inset-top,0px) + 10px);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;display:grid;gap:6px}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -22,7 +23,7 @@ h1{font:600 19px/1.1 Mitr,sans-serif;margin:0 6px 0 0;text-shadow:0 1px 3px #000
 .chips button[aria-pressed=true]{background:#ffd23f;color:#3a2a00}
 .chips button:focus-visible{outline:2px solid #fff}
 .lab{font-size:13px;color:#cfe6f5;padding:0 4px 0 8px;align-self:center}
-.thr{position:fixed;left:max(16px,env(safe-area-inset-left,0px));top:50%;transform:translateY(-35%);width:46px;height:min(40vh,260px);background:#06233acc;border-radius:14px;touch-action:none;cursor:ns-resize}
+.thr{position:fixed;left:max(16px,env(safe-area-inset-left,0px));top:58%;transform:translateY(-35%);width:46px;height:min(calc(var(--H,100vh)*.38),260px);background:#06233acc;border-radius:14px;touch-action:none;cursor:ns-resize}
 .thr i{position:absolute;left:6px;right:6px;bottom:6px;border-radius:9px;background:linear-gradient(#ffb02e,#ff6a2e)}
 .thr b{position:absolute;left:0;right:0;top:-24px;text-align:center;font:600 13px Mitr,sans-serif;text-shadow:0 1px 3px #000a;white-space:nowrap}
 .thr span{position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-size:13px;text-shadow:0 1px 3px #000a}
@@ -38,7 +39,7 @@ h1{font:600 19px/1.1 Mitr,sans-serif;margin:0 6px 0 0;text-shadow:0 1px 3px #000
 #cross{position:fixed;left:50%;top:50%;width:90px;height:40px;margin:-20px 0 0 -45px;pointer-events:none;display:none}
 </style>
 
-<canvas id="cv"></canvas>
+<div id="stage"><canvas id="cv"></canvas>
 <div class="hud">
   <div class="row"><h1>เครื่องบิน 3D</h1>
     <div class="chips" id="views">
@@ -59,6 +60,7 @@ h1{font:600 19px/1.1 Mitr,sans-serif;margin:0 6px 0 0;text-shadow:0 1px 3px #000
 <div class="tip" id="tip">ลากนิ้วซ้าย-ขวาเพื่อหมุนเครื่อง ลากขึ้น-ลงเพื่อก้ม-เชิดหัว · ท่าคอบร้า: ลดคันเร่งให้ช้า แล้วลากเชิดหัวแรงๆ ค้างไว้</div>
 <div id="banner">คอบร้า!</div>
 <svg id="cross" viewBox="0 0 90 40"><path d="M5 20h25l7 9 8-14 8 14 7-9h25" fill="none" stroke="#7dff9a" stroke-width="2.5"/></svg>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -72,7 +74,14 @@ R.setPixelRatio(Math.min(devicePixelRatio||1,2));
 const scene=new T.Scene(),SKY=0x8fc6ea;
 scene.background=new T.Color(SKY);scene.fog=new T.Fog(SKY,1500,7500);
 const cam=new T.PerspectiveCamera(68,1,0.1,9000);
-function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+// always landscape: when the phone is held upright, rotate the whole game 90deg
+let portrait=false;const stage=$('stage');
+const P=e=>portrait?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY};
+function resize(){const w=innerWidth,h=innerHeight;portrait=h>w;
+  const W=portrait?h:w,H=portrait?w:h;
+  stage.style.width=W+'px';stage.style.height=H+'px';stage.style.setProperty('--H',H+'px');stage.style.transform=portrait?`translateX(${w}px) rotate(90deg)`:'';
+  R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix()}
+addEventListener('orientationchange',()=>setTimeout(resize,200));
 addEventListener('resize',resize);resize();
 scene.add(new T.HemisphereLight(0xe6f4ff,0x4d6b37,0.95));
 const sun=new T.DirectionalLight(0xffffff,0.85);sun.position.set(400,700,250);scene.add(sun);
@@ -138,16 +147,16 @@ reset();
 
 // ---------- input: drag anywhere = virtual stick ----------
 let pressing=false,sx=0,sy=0,inX=0,inY=0,pid=null;const keys={};
-cv.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;cv.setPointerCapture(pid);pressing=true;sx=e.clientX;sy=e.clientY;inX=inY=0;
+cv.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;cv.setPointerCapture(pid);pressing=true;const pp=P(e);sx=pp.x;sy=pp.y;inX=inY=0;
   $('tip').style.opacity=0});
-cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;const Rr=Math.min(innerWidth,innerHeight)*0.2;let dx=(e.clientX-sx)/Rr,dy=(e.clientY-sy)/Rr;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;const Rr=Math.min(innerWidth,innerHeight)*0.2;const pp=P(e);let dx=(pp.x-sx)/Rr,dy=(pp.y-sy)/Rr;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
   inX=dx;inY=dy});
 const up=e=>{if(e.pointerId!==pid)return;pid=null;pressing=false;inX=inY=0};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{keys[e.key]=1});addEventListener('keyup',e=>{keys[e.key]=0});
 // throttle strip
 const tEl=$('thr');let tp=null;
-const setThr=e=>{const r=tEl.getBoundingClientRect();thr=Math.max(0,Math.min(1,1-(e.clientY-r.top-6)/(r.height-12)));showThr()};
+const setThr=e=>{const hh=tEl.offsetHeight,top=tEl.offsetTop-0.35*hh;thr=Math.max(0,Math.min(1,1-(P(e).y-top-6)/(hh-12)));showThr()};
 const showThr=()=>{$('thrFill').style.height=`calc(${thr*100}% - ${thr*12}px)`;$('thrTxt').textContent=Math.round(thr*100)+'%'};
 tEl.addEventListener('pointerdown',e=>{tp=e.pointerId;tEl.setPointerCapture(tp);setThr(e)});
 tEl.addEventListener('pointermove',e=>{if(e.pointerId===tp)setThr(e)});
