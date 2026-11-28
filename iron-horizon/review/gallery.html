@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model Review</title>
+<style>
+  :root { --bg: #0b1118; --card: #16202c; --line: rgba(148,178,210,.18); --text: #eaf1f8; --muted: #8ea2b7; --accent: #ffb547; --new: #4fd98b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Noto Sans Thai", Tahoma, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: rgba(11,17,24,.94); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 18px; margin: 0 12px 0 0; }
+  .note { color: var(--muted); font-size: 13px; flex-basis: 100%; }
+  select, button { font: inherit; background: #223246; color: var(--text); border: 1px solid #33496a; border-radius: 8px; padding: 6px 10px; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h2 { font-size: 16px; margin: 22px 0 10px; color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .card canvas { display: block; width: 100%; height: auto; }
+  .meta { padding: 8px 10px 10px; }
+  .meta b { display: block; font-size: 15px; }
+  .meta span { font-size: 12px; color: var(--muted); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 7px; margin-left: 6px; vertical-align: middle; }
+  .tag.new { background: rgba(79,217,139,.16); color: var(--new); }
+  .tag.old { background: rgba(255,255,255,.08); color: var(--muted); }
+  .num { color: var(--muted); font-size: 12px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ตรวจโมเดลก่อนใส่เกม</h1>
+  <label>สีประเทศ <select id="col"><option value="#2e86de">ฟ้า</option><option value="#e4572e">แดง</option><option value="#3bb273">เขียว</option><option value="#f2c14e">เหลือง</option><option value="#9b5de5">ม่วง</option></select></label>
+  <label>ลายพราง <select id="pal"><option value="0">เขียวป่า</option><option value="1">ทะเลทราย</option><option value="2">เทาเขียว</option><option value="3">ป่าทึบ</option></select></label>
+  <div class="note">หมายเลขกำกับทุกโมเดล ถ้าตัวไหนอยากแก้ บอกหมายเลขได้เลย · <span class="tag new">ใหม่</span> = ยังไม่อยู่ในเกม · <span class="tag old">มีแล้ว</span> = อยู่ในเกมตอนนี้</div>
+</header>
+<main id="main"></main>
+<script src="../content/content.js"></script>
+<script src="../src/core.js"></script>
+<script src="../src/models.js"></script>
+<script src="../src/models_new.js"></script>
+<script>
+(function () {
+  const M = IH.Models, N = IH.ModelsNew;
+  // [ชื่อ, คำอธิบาย, ฟังก์ชันได้ภาพ, ใหม่?, พื้น(land/sea/air), ขนาดซูม]
+  const GROUPS = [
+    ['ภาคพื้นดิน', [
+      ['รถถังหลัก', 'ป้อมหมุนได้ ปืน 120 มม.', (c, p) => [M.tankHull(c, p), M.tankTurret(c, p)], 0, 'land', 1.3],
+      ['รถรบทหารราบ', 'ปืนกลหนัก 30 มม. + จรวดต่อสู้รถถัง บรรทุกทหาร', (c, p) => [N.ifv(c, p)], 1, 'land', 1.3],
+      ['ปืนใหญ่อัตตาจร', 'ปืน 155 มม. ยิงไกล', (c, p) => [M.sphHull(c, p), M.sphTurret(c, p)], 0, 'land', 1.1],
+      ['จรวดหลายลำกล้อง', 'ยิงจรวดเป็นชุด ครอบคลุมพื้นที่', (c, p) => [N.mlrs(c, p)], 1, 'land', 1.2],
+      ['หมู่ทหารราบ', '4 นาย', (c, p) => [M.squad(c, p)], 0, 'land', 1.6],
+      ['รถบรรทุกส่งกำลังบำรุง', 'ขนเสบียง/กระสุน', (c, p) => [N.truck(c, p)], 1, 'land', 1.5],
+      ['รถเรดาร์ค้นหา', 'ตรวจจับอากาศยาน', (c, p) => [N.radarTruck(c, p)], 1, 'land', 1.3],
+      ['แท่นยิงขีปนาวุธต่อต้านอากาศยาน', 'SAM 4 ท่อ', (c, p) => [M.samLauncher(c, p)], 0, 'land', 1.4],
+    ]],
+    ['อากาศยานและอาวุธ', [
+      ['เครื่องบินขับไล่โจมตี', 'ใช้ซ้ำได้ บินกลับฐาน', (c) => [M.jet(c)], 0, 'air', 0.75],
+      ['เครื่องบินทิ้งระเบิด', 'ปีกลู่ 4 เครื่องยนต์ บรรทุกระเบิดมาก', (c) => [N.bomber(c)], 1, 'air', 0.5],
+      ['เครื่องบินโจมตีภาคพื้น', 'ปีกตรง สนับสนุนทหารราบ (CAS)', (c) => [N.cas(c)], 1, 'air', 0.7],
+      ['เฮลิคอปเตอร์โจมตี', 'จรวดใต้ปีกสั้น', (c, p) => [N.heli(c, p)], 1, 'air', 0.95],
+      ['เครื่องบินลำเลียง', 'ส่งพลร่ม/ขนทหาร', (c) => [N.transport(c)], 1, 'air', 0.55],
+      ['โดรนลาดตระเวน', 'บินนาน เปิดพื้นที่มองเห็น', (c) => [N.recon(c)], 1, 'air', 0.85],
+      ['โดรนพลีชีพ', 'ปีกสามเหลี่ยม', (c) => [M.drone(c)], 0, 'air', 1.6],
+      ['ขีปนาวุธร่อน', 'บินต่ำ หลบเรดาร์', () => [N.cruise()], 1, 'air', 1.4],
+      ['ระเบิดร่อนนำวิถี', 'ปล่อยจากเครื่องบิน (KAB)', () => [N.kab()], 1, 'air', 1.7],
+      ['ขีปนาวุธพิสัยไกล', 'ยิงจากไซโล', () => [M.missile()], 0, 'air', 1.4],
+      ['ขีปนาวุธข้ามทวีป', 'หัวรบนิวเคลียร์', () => [N.icbm()], 1, 'air', 1.0],
+    ]],
+    ['ทางเรือ', [
+      ['เรือพิฆาต', 'ปืนหัวเรือ + ช่องยิงขีปนาวุธแนวดิ่ง + ลานจอด ฮ.', (c) => [N.destroyer(c)], 1, 'sea', 0.7],
+      ['เรือฟริเกต', 'เรือคุ้มกันขนาดกลาง', (c) => [N.frigate(c)], 1, 'sea', 0.85],
+      ['เรือบรรทุกเครื่องบิน', 'ดาดฟ้าบินเฉียง + เกาะบัญชาการ', (c) => [N.carrier(c)], 1, 'sea', 0.45],
+      ['เรือดำน้ำ', 'ซุ่มโจมตีเรือ', (c) => [N.sub(c)], 1, 'sea', 0.85],
+      ['เรือยกพลขึ้นบก', 'ขนรถถัง/รถบรรทุกขึ้นฝั่ง', (c, p) => [N.landing(c, p)], 1, 'sea', 1.0],
+    ]],
+    ['สิ่งก่อสร้างใหม่', [
+      ['อู่ต่อเรือ', 'ผลิตเรือรบ', (c, p) => [N.b_NAVYARD(c, p)], 1, 'land', 1.0],
+      ['สนามบินพลเรือน/ทหาร', 'อาคารผู้โดยสาร + ลานจอด', (c, p) => [N.b_AIRPORT(c, p)], 1, 'land', 1.0],
+      ['สถานีรถไฟ', 'ส่งทหารทางราง', (c, p) => [N.b_RAILSTATION(c, p)], 1, 'land', 1.0],
+      ['บังเกอร์ + สนามเพลาะ', 'ป้อมปราการป้องกัน', (c, p) => [N.b_FORT(c, p)], 1, 'land', 1.0],
+      ['สถานีเรดาร์', 'ตรวจจับระยะไกล', (c, p) => [N.b_RADAR(c, p)], 1, 'land', 1.0],
+      ['ฐานนิวเคลียร์', 'ไซโล ICBM + ระบบต่อต้านขีปนาวุธ', (c, p) => [N.b_NUKE(c, p)], 1, 'land', 1.0],
+      ['ด่านชายแดน', 'ป้อมตรวจตราริมชายแดน', (c, p) => [N.b_BORDERPOST(c, p)], 1, 'land', 1.0],
+    ]],
+    ['สิ่งก่อสร้างที่มีในเกมแล้ว', Object.keys(IH.CONTENT.buildings).map((k) => [IH.CONTENT.buildings[k].name, IH.CONTENT.buildings[k].desc, (c, p) => [M.building(k, c, p)].concat(k === 'AA' ? [M.samLauncher(c, p)] : []), 0, 'land', 1.0])],
+  ];
+  const W = 460, H = 300, PX = 270; // พิกเซลต่อ 1 ช่อง
+  function bg(x, kind, seed) {
+    const r = IH.makeRng(seed);
+    const base = kind === 'sea' ? ['#1d5577', '#2a6c90'] : kind === 'air' ? ['#7c9a5a', '#a9a36a'] : ['#8aa35f', '#b4a873'];
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, base[0]); g.addColorStop(1, base[1]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 2200; i++) { x.fillStyle = r.next() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'; x.fillRect(r.next() * W, r.next() * H, 2, 2); }
+    if (kind === 'sea') { x.strokeStyle = 'rgba(255,255,255,0.06)'; for (let i = 0; i < 30; i++) { const y = r.next() * H, xx = r.next() * W; x.beginPath(); x.moveTo(xx, y); x.quadraticCurveTo(xx + 15, y - 4, xx + 30, y); x.stroke(); } }
+  }
+  function render() {
+    const col = document.getElementById('col').value, pal = +document.getElementById('pal').value;
+    IH.Models.clear && IH.Models.clear();
+    const main = document.getElementById('main'); main.innerHTML = '';
+    let num = 1;
+    GROUPS.forEach(([title, items], gi) => {
+      const h = document.createElement('h2'); h.textContent = title; main.appendChild(h);
+      const grid = document.createElement('div'); grid.className = 'grid'; main.appendChild(grid);
+      items.forEach(([name, desc, fn, isNew, kind, zoom], ii) => {
+        const card = document.createElement('div'); card.className = 'card';
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+        bg(x, kind, gi * 100 + ii);
+        x.translate(W / 2, H / 2); x.rotate(-0.35);
+        for (const img of fn(col, pal)) { const s = img.width / IH.ModelKit.S * PX * zoom; x.drawImage(img, -s / 2, -s / 2, s, s); }
+        card.appendChild(cv);
+        const meta = document.createElement('div'); meta.className = 'meta';
+        meta.innerHTML = `<b><span class="num">#${num++}</span>${name}<span class="tag ${isNew ? 'new' : 'old'}">${isNew ? 'ใหม่' : 'มีแล้ว'}</span></b><span>${desc}</span>`;
+        card.appendChild(meta); grid.appendChild(card);
+      });
+    });
+  }
+  document.getElementById('col').onchange = render; document.getElementById('pal').onchange = render;
+  render();
+})();
+</script>
+</body>
+</html>

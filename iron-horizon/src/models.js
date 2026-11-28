@@ -466,5 +466,7 @@
   }
   function building(type, col, pal) { return make('b' + type + col + pal, 2.1, (x) => BUILD[type](x, col, pal)); }
 
+  // ส่งเครื่องมือวาดออกไปให้ไฟล์โมเดลชุดใหม่ (แกลเลอรีรอตรวจ) ใช้ร่วมกัน
+  IH.ModelKit = { S, CAMO, AIR, sh, rr, poly, lin, rad, shadowed, camo, lightOver, fillCamo, panel, roundel, flagPatch, make, tracks, ground, blobPath, gable, tank3d, truck, flag };
   IH.Models = { S, CAMO, tankHull, tankTurret, sphHull, sphTurret, squad, jet, drone, missile, building, samLauncher, radarDish, clear: () => cache.clear() };
 })();
