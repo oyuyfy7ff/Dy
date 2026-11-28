@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iso Art Review</title>
+<style>
+  :root { --bg: #0b1118; --card: #16202c; --line: rgba(148,178,210,.18); --text: #eaf1f8; --muted: #8ea2b7; --accent: #ffb547; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Noto Sans Thai", Tahoma, sans-serif; }
+  header { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0 0 4px; font-size: 19px; }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  main { max-width: 1240px; margin: 0 auto; padding: 16px; }
+  h2 { font-size: 16px; color: var(--accent); margin: 20px 0 10px; }
+  .scene { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+  .scene canvas { display: block; width: 100%; height: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card canvas { display: block; width: 100%; height: auto; }
+  .card div { padding: 6px 9px 9px; font-size: 13px; }
+  .card b { color: var(--muted); font-weight: 500; margin-right: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ตรวจงานภาพ: แนวรบยุทธวิธีมุมเฉียง (ยังไม่ใส่ลงเกม)</h1>
+  <div class="note">ด้านบน = ฉากตัวอย่างพร้อมหน้าจอ UI · ด้านล่าง = ชิ้นส่วนแยกพร้อมหมายเลข ถ้าอยากแก้ บอกหมายเลขได้เลย · ทุกอย่างวาดด้วยโค้ด เป็นแบบของเราเอง</div>
+</header>
+<main>
+  <h2>ฉากสนามรบตัวอย่าง + UI</h2>
+  <div class="scene"><canvas id="scene" width="1600" height="1000"></canvas></div>
+  <h2>ชิ้นส่วนแยก</h2>
+  <div class="grid" id="parts"></div>
+</main>
+<script>
+(function () {
+  'use strict';
+  const TW = 64, TH = 32; // ขนาดช่องสี่เหลี่ยมขนมเปียกปูน (2:1)
+  const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = (v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f))); return `rgb(${c((n >> 16) & 255)},${c((n >> 8) & 255)},${c(n & 255)})`; };
+  // พิกัดโลก (x,y บนพื้น, z ความสูงเป็นพิกเซล) -> จอ
+  let OX = 0, OY = 0;
+  const iso = (x, y, z) => [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - (z || 0)];
+  const poly = (c, pts, fill, stroke) => { c.beginPath(); pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); } };
+
+  // ---------------- พื้น ----------------
+  const GROUND = { grass: ['#6f8f45', '#7d9a4f', '#668540'], dirt: ['#8b7356', '#977d5d', '#7f694e'], mud: ['#5f4e3b', '#6a5641', '#54442f'], road: ['#5c5d5b', '#646562', '#555653'], sand: ['#c2ab7a', '#cbb585', '#b6a070'], water: ['#3f7896', '#4a85a3', '#376c88'] };
+  function tile(c, x, y, h, type, seed) {
+    const r = rng(seed * 7919 + 11), pal = GROUND[type];
+    const top = [iso(x, y, h), iso(x + 1, y, h), iso(x + 1, y + 1, h), iso(x, y + 1, h)];
+    if (h > 0) { // ผนังด้านข้างของเนิน
+      poly(c, [iso(x, y + 1, h), iso(x + 1, y + 1, h), iso(x + 1, y + 1, 0), iso(x, y + 1, 0)], shade('#7a6448', 0.75));
+      poly(c, [iso(x + 1, y, h), iso(x + 1, y + 1, h), iso(x + 1, y + 1, 0), iso(x + 1, y, 0)], shade('#7a6448', 0.6));
+    }
+    poly(c, top, pal[(r() * 3) | 0]);
+    c.save(); c.beginPath(); top.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); c.closePath(); c.clip();
+    for (let i = 0; i < 26; i++) { const [px, py] = iso(x + r(), y + r(), h); c.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.07)'; c.fillRect(px, py, 2 + r() * 2, 1 + r()); }
+    if (type === 'grass') for (let i = 0; i < 6; i++) { const [px, py] = iso(x + r(), y + r(), h); c.strokeStyle = 'rgba(40,70,20,0.45)'; c.beginPath(); c.moveTo(px, py); c.lineTo(px + r() * 2 - 1, py - 3); c.stroke(); }
+    if (type === 'road') { const [a, b] = iso(x + 0.5, y, h), [d, e] = iso(x + 0.5, y + 1, h); c.strokeStyle = 'rgba(240,230,190,0.35)'; c.setLineDash([4, 5]); c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); c.setLineDash([]); }
+    if (type === 'water') { c.strokeStyle = 'rgba(255,255,255,0.18)'; for (let i = 0; i < 3; i++) { const [px, py] = iso(x + r(), y + r(), h); c.beginPath(); c.moveTo(px - 5, py); c.quadraticCurveTo(px, py - 2, px + 5, py); c.stroke(); } }
+    c.restore();
+  }
+
+  // ---------------- กล่องสามมิติ (อาคาร/ยานพาหนะ) ----------------
+  function prism(c, x, y, z, w, d, h, col) {
+    const T = (a, b, zz) => iso(x + a, y + b, z + zz);
+    poly(c, [T(0, d, 0), T(w, d, 0), T(w, d, h), T(0, d, h)], shade(col, 0.78)); // ด้านหน้า-ซ้าย
+    poly(c, [T(w, 0, 0), T(w, d, 0), T(w, d, h), T(w, 0, h)], shade(col, 0.62)); // ด้านหน้า-ขวา
+    poly(c, [T(0, 0, h), T(w, 0, h), T(w, d, h), T(0, d, h)], shade(col, 1.08)); // หลังคา/ด้านบน
+  }
+  function shadowBlob(c, x, y, rx, ry, a) { const [px, py] = iso(x, y, 0); c.fillStyle = `rgba(0,0,0,${a || 0.28})`; c.beginPath(); c.ellipse(px + 6, py + 3, rx, ry, 0, 0, 7); c.fill(); }
+
+  // ---------------- ที่กำบัง ----------------
+  function sandbags(c, x0, y0, x1, y1, rows) { // แนวกระสอบทราย
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) * 4));
+    for (let row = 0; row < (rows || 2); row++) for (let i = 0; i <= n; i++) {
+      const t = (i + (row % 2) * 0.5) / n; if (t > 1) continue;
+      const [px, py] = iso(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, row * 6);
+      c.fillStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.ellipse(px + 2, py + 2, 8, 4.5, 0.1, 0, 7); c.fill();
+      const g = c.createRadialGradient(px - 3, py - 3, 1, px, py, 9); g.addColorStop(0, '#e6d6a8'); g.addColorStop(1, '#9e8a5a');
+      c.fillStyle = g; c.beginPath(); c.ellipse(px, py, 8, 4.8, 0.1, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(90,75,45,0.6)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(px - 4, py - 1); c.lineTo(px + 4, py + 1); c.stroke();
+    }
+  }
+  function trench(c, cells) { // สนามเพลาะ: ขุดลงพื้น มีผนังไม้
+    for (const [x, y] of cells) {
+      const top = [iso(x + 0.15, y + 0.15, 0), iso(x + 0.85, y + 0.15, 0), iso(x + 0.85, y + 0.85, 0), iso(x + 0.15, y + 0.85, 0)];
+      poly(c, top, '#3b2f22');
+      const D = 14; // ความลึก
+      poly(c, [iso(x + 0.15, y + 0.15, 0), iso(x + 0.85, y + 0.15, 0), iso(x + 0.85, y + 0.15, -D), iso(x + 0.15, y + 0.15, -D)].map(([a, b]) => [a, b]), '#5a4630');
+      poly(c, [iso(x + 0.15, y + 0.15, 0), iso(x + 0.15, y + 0.85, 0), iso(x + 0.15, y + 0.85, -D), iso(x + 0.15, y + 0.15, -D)], '#4b3a28');
+      poly(c, [iso(x + 0.15, y + 0.15, -D), iso(x + 0.85, y + 0.15, -D), iso(x + 0.85, y + 0.85, -D), iso(x + 0.15, y + 0.85, -D)], '#2e241a');
+      c.strokeStyle = 'rgba(160,125,80,0.6)'; c.lineWidth = 1; // แผ่นไม้กรุผนัง
+      for (let k = 1; k < 4; k++) { const [a, b] = iso(x + 0.15, y + 0.15 + k * 0.17, 0), [d, e] = iso(x + 0.15, y + 0.15 + k * 0.17, -D); c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+    }
+  }
+  function crater(c, x, y, r) {
+    const [px, py] = iso(x, y, 0);
+    c.fillStyle = 'rgba(70,52,36,0.85)'; c.beginPath(); c.ellipse(px, py, r * 1.25, r * 0.62, 0, 0, 7); c.fill();
+    c.fillStyle = 'rgba(30,22,15,0.9)'; c.beginPath(); c.ellipse(px + 2, py + 1, r * 0.8, r * 0.38, 0, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(150,120,85,0.7)'; c.lineWidth = 2; c.beginPath(); c.ellipse(px, py, r * 1.25, r * 0.62, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+  }
+  function tree(c, x, y, s) {
+    const [px, py] = iso(x, y, 0); s = s || 1;
+    shadowBlob(c, x, y, 16 * s, 7 * s, 0.3);
+    c.fillStyle = '#5a3f28'; c.fillRect(px - 2 * s, py - 18 * s, 4 * s, 18 * s);
+    for (const [ox, oy, r, col] of [[0, -30, 13, '#3d6b2e'], [-8, -24, 10, '#335c27'], [8, -24, 10, '#335c27'], [-3, -36, 9, '#4a7d37'], [4, -31, 7, '#5a8f42']]) {
+      const g = c.createRadialGradient(px + (ox - 4) * s, py + (oy - 4) * s, 1, px + ox * s, py + oy * s, r * s); g.addColorStop(0, shade(col, 1.25)); g.addColorStop(1, shade(col, 0.8));
+      c.fillStyle = g; c.beginPath(); c.arc(px + ox * s, py + oy * s, r * s, 0, 7); c.fill();
+    }
+  }
+  function bush(c, x, y) { const [px, py] = iso(x, y, 0); for (const [ox, r] of [[-5, 6], [4, 7], [0, 8]]) { c.fillStyle = shade('#4a7535', 0.9 + r / 40); c.beginPath(); c.arc(px + ox, py - r, r, 0, 7); c.fill(); } }
+  function rubble(c, x, y, n, seed) { const r = rng(seed); for (let i = 0; i < n; i++) { const [px, py] = iso(x + r() * 1.2 - 0.1, y + r() * 1.2 - 0.1, 0); c.fillStyle = ['#8d8478', '#a39a8c', '#6f675d', '#9c5a3e'][(r() * 4) | 0]; c.beginPath(); c.moveTo(px, py - 4 - r() * 4); c.lineTo(px + 4 + r() * 3, py); c.lineTo(px - 4 - r() * 3, py + 1); c.closePath(); c.fill(); } }
+
+  // ---------------- อาคาร ----------------
+  function house(c, x, y, w, d, wallCol, roofCol, damaged, seed) {
+    const H = 34, r = rng(seed);
+    const T = (a, b, zz) => iso(x + a, y + b, zz);
+    shadowBlob(c, x + w, y + d, 30, 10, 0.25);
+    poly(c, [T(0, d, 0), T(w, d, 0), T(w, d, H), T(0, d, H)], shade(wallCol, 0.85));
+    poly(c, [T(w, 0, 0), T(w, d, 0), T(w, d, H), T(w, 0, H)], shade(wallCol, 0.68));
+    // หน้าต่าง/ประตู
+    const win = (face, t, z0, ww, hh, col) => { const p = face === 'L' ? (a, zz) => T(a, d, zz) : (b, zz) => T(w, b, zz); poly(c, [p(t, z0), p(t + ww, z0), p(t + ww, z0 + hh), p(t, z0 + hh)], col); };
+    for (let k = 0; k < w; k++) win('L', k + 0.3, 14, 0.35, 11, '#26323a');
+    for (let k = 0; k < d; k++) win('R', k + 0.3, 14, 0.35, 11, '#1e282f');
+    win('L', 0.05, 0, 0.22, 20, '#3a2a1c');
+    if (!damaged) {
+      // หลังคาจั่ว
+      const rh = 18;
+      poly(c, [T(0, 0, H), T(w, 0, H), T(w, d / 2, H + rh), T(0, d / 2, H + rh)], shade(roofCol, 1.05));
+      poly(c, [T(0, d / 2, H + rh), T(w, d / 2, H + rh), T(w, d, H), T(0, d, H)], shade(roofCol, 0.85));
+      poly(c, [T(w, 0, H), T(w, d, H), T(w, d / 2, H + rh)], shade(wallCol, 0.6));
+      c.strokeStyle = 'rgba(0,0,0,0.15)'; for (let k = 1; k < 8; k++) { const t = k / 8; const [a, b] = T(t * w, d / 2, H + rh), [e, f] = T(t * w, d, H); c.beginPath(); c.moveTo(a, b); c.lineTo(e, f); c.stroke(); }
+    } else {
+      // ถูกยิงพัง: หลังคาหายครึ่ง ผนังเป็นรู คราบไหม้ เศษปูน
+      poly(c, [T(0, 0, H), T(w * 0.45, 0, H), T(w * 0.45, d / 2, H + 18), T(0, d / 2, H + 18)], shade(roofCol, 0.95));
+      poly(c, [T(0, d / 2, H + 18), T(w * 0.45, d / 2, H + 18), T(w * 0.35, d, H), T(0, d, H)], shade(roofCol, 0.8));
+      c.strokeStyle = '#5a4a3a'; c.lineWidth = 2; for (let k = 0; k < 4; k++) { const [a, b] = T(w * 0.5 + k * 0.15, 0.1, H), [e, f] = T(w * 0.55 + k * 0.15, d * 0.6, H + 10 - k * 3); c.beginPath(); c.moveTo(a, b); c.lineTo(e, f); c.stroke(); } // คานหลังคาหัก
+      const hole = (cx, cz, s) => { const pts = []; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, rr = s * (0.7 + r() * 0.5); const [px, py] = T(w, cx + Math.cos(a) * rr * 0.06, cz + Math.sin(a) * rr); pts.push([px, py]); } poly(c, pts, '#14181b'); };
+      hole(d * 0.55, 20, 9); hole(d * 0.2, 9, 6);
+      const [sx, sy] = T(w * 0.7, d, 26); const g = c.createRadialGradient(sx, sy, 1, sx, sy, 22); g.addColorStop(0, 'rgba(20,15,10,0.7)'); g.addColorStop(1, 'rgba(20,15,10,0)'); c.fillStyle = g; c.beginPath(); c.arc(sx, sy, 22, 0, 7); c.fill();
+      rubble(c, x + w, y + d * 0.3, 14, seed + 3);
+    }
+  }
+
+  // ---------------- ทหารทีละคน ----------------
+  // ท่า: stand, run, prone, crouch, fire, drag (ลากเพื่อนบาดเจ็บ), wounded
+  const UNIFORM = ['#5d6b3c', '#4f5c33', '#6e7a49'];
+  function soldier(c, x, y, z, pose, dir, team, t) {
+    const [px, py] = iso(x, y, z || 0); t = t || 0;
+    const face = Math.cos(dir) >= 0 ? 1 : -1; // หันซ้าย/ขวาบนจอ
+    const uni = team === 'red' ? ['#7a5a46', '#6a4c3a', '#8a6a52'] : UNIFORM;
+    const band = team === 'red' ? '#e4572e' : '#2e86de';
+    c.save(); c.translate(px, py);
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(2, 1, pose === 'prone' || pose === 'wounded' ? 11 : 6, 2.6, 0, 0, 7); c.fill();
+    const helmet = (hx, hy) => { const g = c.createRadialGradient(hx - 1.5, hy - 1.5, 0.5, hx, hy, 4.2); g.addColorStop(0, '#8b9963'); g.addColorStop(1, '#3d4826'); c.fillStyle = g; c.beginPath(); c.ellipse(hx, hy, 4.2, 3.6, 0, 0, 7); c.fill(); c.fillStyle = '#d6b28c'; c.fillRect(hx + face * 1.5 - 1, hy + 1.5, 2, 1.6); };
+    const rifle = (x0, y0, x1, y1) => { c.strokeStyle = '#1b1b1b'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+    if (pose === 'prone' || pose === 'wounded') {
+      c.fillStyle = uni[1]; c.beginPath(); c.ellipse(-face * 2, -2, 9, 3, 0, 0, 7); c.fill();
+      c.fillStyle = shade(uni[0], 0.8); c.fillRect(-face * 10 - 2, -3, 4, 2.5); // ขา
+      c.fillStyle = band; c.fillRect(face * 1, -4, 2.4, 1.6);
+      helmet(face * 7, -4);
+      if (pose === 'prone') rifle(face * 6, -2, face * 15, -3);
+      else { c.fillStyle = '#a8322a'; c.beginPath(); c.ellipse(-face, -1, 3, 1.2, 0, 0, 7); c.fill(); }
+    } else {
+      const crouch = pose === 'crouch' || pose === 'drag';
+      const legH = crouch ? 5 : 8, bodyH = 8;
+      const step = pose === 'run' || pose === 'drag' ? Math.sin(t * 9) * 2.5 : 0;
+      c.fillStyle = shade(uni[0], 0.8); c.fillRect(-2.5 + step, -legH, 2.2, legH); c.fillRect(0.5 - step, -legH, 2.2, legH); // ขา
+      c.fillStyle = '#2b2a26'; c.fillRect(-3 + step, -1.4, 3.2, 1.6); c.fillRect(0.2 - step, -1.4, 3.2, 1.6); // รองเท้า
+      const lean = pose === 'run' ? face * 2 : 0;
+      c.fillStyle = uni[0]; c.beginPath(); c.moveTo(-3.5 + lean, -legH - bodyH); c.lineTo(3.5 + lean, -legH - bodyH); c.lineTo(3.2, -legH); c.lineTo(-3.2, -legH); c.closePath(); c.fill();
+      c.fillStyle = shade(uni[1], 0.85); c.fillRect(-2.6 + lean, -legH - bodyH + 1.5, 5.2, 5); // เสื้อเกราะ
+      c.fillStyle = '#3f4a2a'; c.fillRect(-face * 5 + lean - 1, -legH - bodyH + 1, 3, 6); // เป้
+      c.fillStyle = band; c.fillRect(face * 2.5 + lean, -legH - bodyH + 1, 1.6, 2.5); // ปลอกแขน
+      helmet(lean + face * 0.5, -legH - bodyH - 3);
+      const gy = -legH - bodyH + 4;
+      if (pose === 'fire' || pose === 'crouch') { rifle(lean, gy, lean + face * 12, gy - 1); if (pose === 'fire' && ((t * 10) | 0) % 2 === 0) { const g = c.createRadialGradient(lean + face * 14, gy - 1, 0, lean + face * 14, gy - 1, 5); g.addColorStop(0, 'rgba(255,245,190,1)'); g.addColorStop(1, 'rgba(255,150,40,0)'); c.fillStyle = g; c.beginPath(); c.arc(lean + face * 14, gy - 1, 5, 0, 7); c.fill(); } }
+      else if (pose === 'drag') rifle(lean - face * 2, gy + 2, lean - face * 7, gy - 6);
+      else rifle(lean - face * 3, gy + 3, lean + face * 5, gy - 5);
+    }
+    c.restore();
+  }
+
+  // ---------------- ยานพาหนะ ----------------
+  function tankIso(c, x, y, dir, turretDir, team) {
+    const col = team === 'red' ? '#7d6a4c' : '#5c6a3c';
+    shadowBlob(c, x + 0.6, y + 0.4, 34, 12, 0.3);
+    // สายพาน + ตัวถัง (หมุนตามทิศ ใช้กล่องบนแกน x)
+    const rot = (a, b) => { const cs = Math.cos(dir), sn = Math.sin(dir); return [x + a * cs - b * sn, y + a * sn + b * cs]; };
+    const box = (a0, b0, a1, b1, z0, h, cc) => {
+      const P = (a, b, zz) => { const [wx, wy] = rot(a, b); return iso(wx, wy, z0 + zz); };
+      const faces = [[[a0, b1], [a1, b1]], [[a1, b0], [a1, b1]], [[a0, b0], [a0, b1]], [[a0, b0], [a1, b0]]];
+      // วาดด้านที่หันเข้าหากล้อง (ทิศ +x+y บนจอ)
+      for (const [[ax, ay], [bx, by]] of faces) {
+        const [mx, my] = rot((ax + bx) / 2, (ay + by) / 2), [cx, cy] = rot((a0 + a1) / 2, (b0 + b1) / 2);
+        if ((mx - cx) + (my - cy) <= 0) continue;
+        const lit = (mx - cx) > (my - cy) ? 0.62 : 0.8;
+        poly(c, [P(ax, ay, 0), P(bx, by, 0), P(bx, by, h), P(ax, ay, h)], shade(cc, lit));
+      }
+      poly(c, [P(a0, b0, h), P(a1, b0, h), P(a1, b1, h), P(a0, b1, h)], shade(cc, 1.05));
+    };
+    box(-0.62, -0.32, 0.62, -0.17, 0, 9, '#2c2d2e'); box(-0.62, 0.17, 0.62, 0.32, 0, 9, '#2c2d2e');
+    box(-0.6, -0.2, 0.58, 0.2, 4, 9, col);
+    // ป้อม + ลำกล้อง
+    const tr = (a, b) => { const cs = Math.cos(turretDir), sn = Math.sin(turretDir); return [x + a * cs - b * sn, y + a * sn + b * cs]; };
+    const [bx0, by0] = tr(0.25, 0), [bx1, by1] = tr(1.05, 0);
+    const [p0x, p0y] = iso(bx0, by0, 18), [p1x, p1y] = iso(bx1, by1, 19);
+    const behind = Math.sin(turretDir) + Math.cos(turretDir) < 0;
+    const drawGun = () => { c.strokeStyle = shade(col, 0.55); c.lineWidth = 3.4; c.beginPath(); c.moveTo(p0x, p0y); c.lineTo(p1x, p1y); c.stroke(); c.strokeStyle = shade(col, 1.25); c.lineWidth = 1; c.beginPath(); c.moveTo(p0x, p0y - 1); c.lineTo(p1x, p1y - 1); c.stroke(); };
+    if (behind) drawGun();
+    const cs = Math.cos(turretDir), sn = Math.sin(turretDir);
+    const P = (a, b, zz) => iso(x + a * cs - b * sn, y + a * sn + b * cs, 13 + zz);
+    const tp = [[0.3, -0.12], [0.3, 0.12], [-0.05, 0.22], [-0.35, 0.18], [-0.35, -0.18], [-0.05, -0.22]];
+    for (let i = 0; i < tp.length; i++) { const a = tp[i], b = tp[(i + 1) % tp.length]; const mx = (a[0] + b[0]) / 2 * cs - (a[1] + b[1]) / 2 * sn, my = (a[0] + b[0]) / 2 * sn + (a[1] + b[1]) / 2 * cs; if (mx + my <= 0) continue; poly(c, [P(a[0], a[1], 0), P(b[0], b[1], 0), P(b[0], b[1], 8), P(a[0], a[1], 8)], shade(col, mx > my ? 0.62 : 0.8)); }
+    poly(c, tp.map(([a, b]) => P(a, b, 8)), shade(col, 1.12));
+    const [hx, hy] = P(-0.12, -0.08, 8); c.fillStyle = shade(col, 0.7); c.beginPath(); c.ellipse(hx, hy, 4, 2.2, 0, 0, 7); c.fill();
+    const [fx, fy] = P(-0.2, 0.08, 8); c.fillStyle = team === 'red' ? '#e4572e' : '#2e86de'; c.fillRect(fx - 3, fy - 2, 6, 4);
+    if (!behind) drawGun();
+  }
+
+  // ---------------- เอฟเฟกต์ ----------------
+  function explosion(c, x, y, s) {
+    const [px, py] = iso(x, y, 0);
+    for (let i = 0; i < 6; i++) { const g = c.createRadialGradient(px + (i - 3) * 5 * s, py - 18 * s - i * 6 * s, 0, px + (i - 3) * 5 * s, py - 18 * s - i * 6 * s, 16 * s); g.addColorStop(0, 'rgba(80,76,72,0.55)'); g.addColorStop(1, 'rgba(80,76,72,0)'); c.fillStyle = g; c.beginPath(); c.arc(px + (i - 3) * 5 * s, py - 18 * s - i * 6 * s, 16 * s, 0, 7); c.fill(); }
+    const g = c.createRadialGradient(px, py - 8 * s, 0, px, py - 8 * s, 22 * s); g.addColorStop(0, 'rgba(255,250,210,1)'); g.addColorStop(0.35, 'rgba(255,180,60,0.95)'); g.addColorStop(1, 'rgba(255,80,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(px, py - 8 * s, 22 * s, 0, 7); c.fill();
+    c.fillStyle = '#4a3a28'; const r = rng(9); for (let i = 0; i < 10; i++) { c.fillRect(px + (r() - 0.5) * 50 * s, py - 10 * s - r() * 40 * s, 2, 2); }
+  }
+  function smoke(c, x, y, h) { const [px, py] = iso(x, y, 0); for (let i = 0; i < 7; i++) { const g = c.createRadialGradient(px + i * 3, py - i * h, 0, px + i * 3, py - i * h, 10 + i * 3); g.addColorStop(0, 'rgba(60,58,55,0.45)'); g.addColorStop(1, 'rgba(60,58,55,0)'); c.fillStyle = g; c.beginPath(); c.arc(px + i * 3, py - i * h, 10 + i * 3, 0, 7); c.fill(); } }
+  function tracer(c, x0, y0, x1, y1, col) { const [a, b] = iso(x0, y0, 12), [d, e] = iso(x1, y1, 12); const g = c.createLinearGradient(a, b, d, e); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, col); c.strokeStyle = g; c.lineWidth = 1.5; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+
+  // ================= ฉากตัวอย่าง =================
+  function drawScene() {
+    const cv = document.getElementById('scene'), c = cv.getContext('2d');
+    c.fillStyle = '#1b2420'; c.fillRect(0, 0, cv.width, cv.height);
+    OX = 800; OY = 70;
+    const N = 16;
+    const type = (x, y) => { if (x === 7 || x === 8) return 'road'; if (x >= 13 && y <= 3) return 'water'; if (y >= 10 && x < 6) return 'mud'; if ((x * 7 + y * 13) % 11 === 0) return 'dirt'; return 'grass'; };
+    const hgt = (x, y) => (x >= 11 && y >= 11 ? 10 : 0);
+    for (let s = 0; s < N * 2; s++) for (let x = 0; x < N; x++) { const y = s - x; if (y < 0 || y >= N) continue; tile(c, x, y, hgt(x, y), type(x, y), x * 31 + y); }
+    // วัตถุเรียงตามความลึก (x+y)
+    const objs = [];
+    const add = (d, f) => objs.push([d, f]);
+    add(4.6, () => trench(c, [[2, 3], [3, 3], [4, 3], [5, 3], [5, 2]]));
+    add(6.8, () => sandbags(c, 2, 3.95, 6, 3.95, 2));
+    add(7.2, () => sandbags(c, 6, 2, 6, 4, 2));
+    add(5, () => { soldier(c, 3.3, 3.5, -8, 'fire', 0.8, 'blue', 0.3); soldier(c, 4.4, 3.5, -8, 'crouch', 0.8, 'blue', 0); soldier(c, 5.4, 2.6, -8, 'fire', 0.8, 'blue', 0.55); });
+    add(12.5, () => crater(c, 6.5, 6.2, 16));
+    add(13.2, () => crater(c, 10.2, 3.4, 12));
+    add(10, () => { soldier(c, 4.5, 5.8, 0, 'drag', 0.3, 'blue', 0.2); soldier(c, 3.9, 6.0, 0, 'wounded', 0.3, 'blue', 0); });
+    add(9.6, () => { soldier(c, 5.5, 4.4, 0, 'prone', 0.8, 'blue', 0); soldier(c, 6.4, 4.8, 0, 'prone', 0.8, 'blue', 0); });
+    add(14, () => tankIso(c, 4.5, 9.5, -0.6, 0.3, 'blue'));
+    add(15, () => { soldier(c, 6.2, 8.4, 0, 'run', 0.6, 'blue', 0.1); soldier(c, 6.9, 8.0, 0, 'run', 0.6, 'blue', 0.4); soldier(c, 6.6, 9.0, 0, 'run', 0.6, 'blue', 0.7); });
+    add(19, () => house(c, 10, 8, 2, 2, '#c9bfa8', '#9c4a34', false, 3));
+    add(22.5, () => house(c, 11, 11, 2, 1.6, '#bfb59e', '#8a4a36', true, 7));
+    add(21, () => { soldier(c, 9.6, 10.3, 0, 'fire', 3.6, 'red', 0.6); soldier(c, 9.8, 11.5, 0, 'crouch', 3.6, 'red', 0); });
+    add(24, () => { soldier(c, 13.4, 9.3, 10, 'fire', 3.8, 'red', 0.2); });
+    add(20, () => tankIso(c, 12.5, 6.5, 2.6, 2.4, 'red'));
+    add(23.8, () => smoke(c, 12.4, 12.2, 9));
+    add(3, () => tree(c, 1, 1.2, 1.1)); add(8, () => tree(c, 1.5, 7.2, 1)); add(17, () => tree(c, 3.5, 13.5, 1.15)); add(26, () => tree(c, 14.5, 11.6, 1.05));
+    add(5.5, () => bush(c, 0.8, 4.6)); add(11, () => bush(c, 9.6, 1.5)); add(27, () => bush(c, 13, 14));
+    add(30, () => { tracer(c, 5.4, 2.6, 9.6, 10.3, 'rgba(255,230,130,0.9)'); tracer(c, 9.6, 10.3, 5.6, 4.0, 'rgba(255,140,110,0.9)'); });
+    add(31, () => explosion(c, 8.2, 5.4, 1));
+    objs.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+    drawUI(c, cv.width, cv.height);
+  }
+
+  // ================= UI ตัวอย่าง =================
+  function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function panel(c, x, y, w, h) { c.fillStyle = 'rgba(12,18,26,0.86)'; rrect(c, x, y, w, h, 14); c.fill(); c.strokeStyle = 'rgba(148,178,210,0.22)'; c.lineWidth = 1.2; c.stroke(); }
+  function drawUI(c, W, H) {
+    const F = (s, w) => `${w || 500} ${s}px system-ui, "Noto Sans Thai", Tahoma, sans-serif`;
+    // แถบบน: ภารกิจ + เวลา + กำลังพล
+    panel(c, 16, 16, 560, 64);
+    c.fillStyle = '#ffb547'; c.font = F(15, 600); c.fillText('ภารกิจ: ยึดหมู่บ้านทางตะวันออก', 32, 42);
+    c.fillStyle = '#8ea2b7'; c.font = F(13); c.fillText('ยึดจุด 2/3 · กำลังเสริมมาถึงใน 01:20', 32, 64);
+    panel(c, W - 330, 16, 314, 64);
+    const stat = (x, label, v, col) => { c.fillStyle = '#8ea2b7'; c.font = F(12); c.fillText(label, x, 40); c.fillStyle = col; c.font = F(20, 600); c.fillText(v, x, 66); };
+    stat(W - 312, 'กำลังพล', '24', '#eaf1f8'); stat(W - 230, 'บาดเจ็บ', '3', '#ffc23d'); stat(W - 150, 'แต้มสั่งการ', '180', '#4fd98b');
+    // การ์ดหมู่ทหาร
+    const squads = [['หมู่ 1', 'ในสนามเพลาะ', 8, 8, 1], ['หมู่ 2', 'กำลังบุก', 6, 8, 0], ['หมู่ 3', 'กดดันการยิง', 7, 8, 0], ['รถถัง', 'คุ้มกัน', 1, 1, 0]];
+    squads.forEach(([n, st, a, b, sel], i) => {
+      const x = 16 + i * 176, y = H - 150;
+      panel(c, x, y, 166, 104);
+      if (sel) { c.strokeStyle = '#ffb547'; c.lineWidth = 2; rrect(c, x, y, 166, 104, 14); c.stroke(); }
+      c.fillStyle = '#eaf1f8'; c.font = F(15, 600); c.fillText(n, x + 14, y + 26);
+      c.fillStyle = '#8ea2b7'; c.font = F(12); c.fillText(st, x + 14, y + 46);
+      for (let k = 0; k < b; k++) { c.fillStyle = k < a ? '#4fd98b' : 'rgba(255,255,255,0.15)'; rrect(c, x + 14 + k * 17, y + 58, 13, 13, 4); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,0.08)'; rrect(c, x + 14, y + 80, 138, 8, 4); c.fill(); c.fillStyle = '#5ab8ff'; rrect(c, x + 14, y + 80, 138 * (0.4 + i * 0.15), 8, 4); c.fill();
+    });
+    // ปุ่มคำสั่ง
+    const cmds = ['เดิน', 'บุก', 'หาที่กำบัง', 'ขุดสนามเพลาะ', 'ยิงกดดัน', 'ถอย'];
+    panel(c, 16, H - 38 - 0, 6 * 108 + 8, 34);
+    cmds.forEach((t, i) => { const x = 22 + i * 108; c.fillStyle = i === 3 ? '#ffb547' : 'rgba(255,255,255,0.06)'; rrect(c, x, H - 34, 100, 26, 8); c.fill(); c.fillStyle = i === 3 ? '#2a1800' : '#eaf1f8'; c.font = F(13, 500); c.fillText(t, x + 50 - c.measureText(t).width / 2, H - 16); });
+    // แผนที่ย่อ
+    panel(c, W - 216, H - 216, 200, 200);
+    c.save(); c.translate(W - 116, H - 116); c.rotate(Math.PI / 4); c.fillStyle = '#5d7a3e'; c.fillRect(-62, -62, 124, 124); c.fillStyle = '#5c5d5b'; c.fillRect(-62, -12, 124, 14); c.fillStyle = '#3f7896'; c.fillRect(38, -62, 24, 30);
+    c.fillStyle = '#2e86de'; for (const [a, b] of [[-40, -30], [-30, -20], [-35, 10]]) { c.beginPath(); c.arc(a, b, 3.5, 0, 7); c.fill(); }
+    c.fillStyle = '#e4572e'; for (const [a, b] of [[30, 20], [35, 35], [20, 40]]) { c.beginPath(); c.arc(a, b, 3.5, 0, 7); c.fill(); }
+    c.restore();
+    // ป้ายเลือกหน่วย + สถานะที่กำบังบนฉาก
+    const tag = (x, y, t, col) => { c.font = F(12, 600); const w = c.measureText(t).width + 16; c.fillStyle = 'rgba(12,18,26,0.85)'; rrect(c, x - w / 2, y, w, 22, 11); c.fill(); c.fillStyle = col; c.fillText(t, x - w / 2 + 8, y + 15); };
+    OX = 800; OY = 70;
+    let [a, b] = iso(4, 3.3, 30); tag(a, b - 40, '🛡 หมู่ 1 · ที่กำบังหนัก -60%', '#4fd98b');
+    [a, b] = iso(6.5, 8.5, 30); tag(a, b - 30, 'หมู่ 2 · โล่ง เสี่ยง', '#ffc23d');
+    [a, b] = iso(3.9, 6, 20); tag(a, b - 10, '✚ ลากผู้บาดเจ็บ', '#5ab8ff');
+  }
+
+  // ================= ชิ้นส่วนแยก =================
+  const PARTS = [
+    ['ทหาร: ยืน', (c) => soldier(c, 0, 0, 0, 'stand', 0.7, 'blue', 0)],
+    ['ทหาร: วิ่ง', (c) => soldier(c, 0, 0, 0, 'run', 0.7, 'blue', 0.2)],
+    ['ทหาร: ยิง', (c) => soldier(c, 0, 0, 0, 'fire', 0.7, 'blue', 0)],
+    ['ทหาร: นั่งยิง', (c) => soldier(c, 0, 0, 0, 'crouch', 0.7, 'blue', 0)],
+    ['ทหาร: หมอบ', (c) => soldier(c, 0, 0, 0, 'prone', 0.7, 'blue', 0)],
+    ['ทหาร: ลากผู้บาดเจ็บ', (c) => { soldier(c, 0.2, 0, 0, 'drag', 0.7, 'blue', 0.3); soldier(c, -0.4, 0.2, 0, 'wounded', 0.7, 'blue', 0); }],
+    ['ทหารฝ่ายตรงข้าม', (c) => soldier(c, 0, 0, 0, 'fire', 3.8, 'red', 0)],
+    ['รถถัง', (c) => tankIso(c, -0.2, 0, -0.6, 0.2, 'blue')],
+    ['รถถัง (หันป้อม)', (c) => tankIso(c, -0.2, 0, 0.4, 2.2, 'red')],
+    ['กระสอบทราย', (c) => sandbags(c, -1, 0, 1, 0, 2)],
+    ['สนามเพลาะ', (c) => trench(c, [[-1, -0.5], [0, -0.5]])],
+    ['หลุมระเบิด', (c) => crater(c, 0, 0, 18)],
+    ['บ้าน', (c) => house(c, -1, -1, 2, 2, '#c9bfa8', '#9c4a34', false, 3)],
+    ['บ้านถูกยิงพัง', (c) => house(c, -1, -1, 2, 2, '#bfb59e', '#8a4a36', true, 7)],
+    ['ต้นไม้', (c) => tree(c, 0, 0, 1.3)],
+    ['เศษซาก', (c) => rubble(c, -0.5, -0.5, 18, 5)],
+    ['ระเบิด', (c) => explosion(c, 0, 0.3, 1.1)],
+    ['ควัน', (c) => smoke(c, 0, 0.5, 10)],
+  ];
+  function drawParts() {
+    const box = document.getElementById('parts');
+    PARTS.forEach(([name, fn], i) => {
+      const cv = document.createElement('canvas'); cv.width = 360; cv.height = 260; const c = cv.getContext('2d');
+      c.fillStyle = '#1b2420'; c.fillRect(0, 0, 360, 260);
+      OX = 180; OY = 70;
+      for (let s = -6; s < 8; s++) for (let x = -4; x < 4; x++) { const y = s - x; if (y < -4 || y >= 4) continue; tile(c, x, y, 0, 'grass', (x + 9) * 17 + y); }
+      OX = 180; OY = 150;
+      c.save(); c.translate(0, 0); const z = 1.5; c.translate(180, 150); c.scale(z, z); c.translate(-180, -150); fn(c); c.restore();
+      const card = document.createElement('div'); card.className = 'card'; card.appendChild(cv);
+      const m = document.createElement('div'); m.innerHTML = `<b>#${i + 1}</b>${name}`; card.appendChild(m); box.appendChild(card);
+    });
+  }
+  drawScene(); drawParts();
+})();
+</script>
+</body>
+</html>
