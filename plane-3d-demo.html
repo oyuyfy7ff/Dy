@@ -58,7 +58,6 @@ h1{font:600 19px/1.1 Mitr,sans-serif;margin:0 6px 0 0;text-shadow:0 1px 3px #000
 <dl class="read"><dt>ความเร็ว</dt><dd id="rSpd">0</dd><dt>ความสูง</dt><dd id="rAlt">0</dd><dt>มุมปะทะ</dt><dd id="rAoa">0°</dd><dt>คอบร้า</dt><dd id="rCob">0</dd></dl>
 <div class="tip" id="tip">ลากนิ้วซ้าย-ขวาเพื่อหมุนเครื่อง ลากขึ้น-ลงเพื่อก้ม-เชิดหัว · ท่าคอบร้า: ลดคันเร่งให้ช้า แล้วลากเชิดหัวแรงๆ ค้างไว้</div>
 <div id="banner">คอบร้า!</div>
-<div id="stick"><div id="knob"></div></div>
 <svg id="cross" viewBox="0 0 90 40"><path d="M5 20h25l7 9 8-14 8 14 7-9h25" fill="none" stroke="#7dff9a" stroke-width="2.5"/></svg>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -140,10 +139,10 @@ reset();
 // ---------- input: drag anywhere = virtual stick ----------
 let pressing=false,sx=0,sy=0,inX=0,inY=0,pid=null;const keys={};
 cv.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;cv.setPointerCapture(pid);pressing=true;sx=e.clientX;sy=e.clientY;inX=inY=0;
-  $('stick').style.display='block';$('stick').style.left=sx+'px';$('stick').style.top=sy+'px';$('knob').style.transform='';$('tip').style.opacity=0});
+  $('tip').style.opacity=0});
 cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;const Rr=Math.min(innerWidth,innerHeight)*0.2;let dx=(e.clientX-sx)/Rr,dy=(e.clientY-sy)/Rr;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
-  inX=dx;inY=dy;$('knob').style.transform=`translate(${dx*48}px,${dy*48}px)`});
-const up=e=>{if(e.pointerId!==pid)return;pid=null;pressing=false;inX=inY=0;$('stick').style.display='none'};
+  inX=dx;inY=dy});
+const up=e=>{if(e.pointerId!==pid)return;pid=null;pressing=false;inX=inY=0};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{keys[e.key]=1});addEventListener('keyup',e=>{keys[e.key]=0});
 // throttle strip
@@ -179,7 +178,7 @@ function step(dt){
   }else{
     const h=V(f.x,0,f.z);if(h.lengthSq()<0.04)h.set(v.x,0,v.z);if(h.lengthSq()<1e-4)h.set(0,0,-1);h.normalize();
     M.lookAt(O,h,UP);tq.setFromRotationMatrix(M);
-    if(S.ret==='snap')q.slerp(tq,1-Math.exp(-22*dt));else q.slerp(tq,1-Math.exp(-2.6*dt));
+    if(S.ret==='snap')q.slerp(tq,1-Math.exp(-22*dt));else q.slerp(tq,1-Math.exp(-1.8*dt));
   }
   let sp=v.length();if(sp<1){v.copy(f);sp=1}
   const vd=v.clone().divideScalar(sp),aoa=vd.angleTo(f);
@@ -208,9 +207,9 @@ function camera(dt){
   plane.userData.canopy.visible=S.view!=='cockpit';
   $('cross').style.display=S.view==='cockpit'?'block':'none';
   cam.up.set(0,1,0);let fov=68;
-  if(S.view==='chase'){off.set(0,3.4,16).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.quaternion.copy(camQ);dq.setFromAxisAngle(AX,-0.07);cam.quaternion.multiply(dq)}
+  if(S.view==='chase'){off.set(0,7,32).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.quaternion.copy(camQ);dq.setFromAxisAngle(AX,-0.1);cam.quaternion.multiply(dq)}
   else if(S.view==='cockpit'){off.set(0,1.75,-3.2).applyQuaternion(q);cam.position.copy(p).add(off);cam.quaternion.copy(q);dq.setFromAxisAngle(AX,-0.1);cam.quaternion.multiply(dq);fov=78}
-  else if(S.view==='side'||S.view==='front'){off.set(...(S.view==='side'?[18,2.5,-1]:[0,3,-20])).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.up.set(0,1,0).applyQuaternion(camQ);cam.lookAt(p)}
+  else if(S.view==='side'||S.view==='front'){off.set(...(S.view==='side'?[34,4,-2]:[0,5,-36])).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.up.set(0,1,0).applyQuaternion(camQ);cam.lookAt(p)}
   else{
     if(!fb||fb.distanceTo(p)>750){const d=v.clone().normalize();const side=V(-d.z,0,d.x).normalize();fb=p.clone().addScaledVector(d,550).addScaledVector(side,(Math.random()<.5?-1:1)*70);fb.y=Math.max(8,p.y-20+Math.random()*30)}
     cam.position.copy(fb);cam.lookAt(p);fov=Math.max(12,Math.min(60,2400/fb.distanceTo(p)));
@@ -232,7 +231,7 @@ function loop(now){
   R.render(scene,cam);
   requestAnimationFrame(loop);
 }
-function start(d){setView(d.view||'chase');setRet(d.ret||'snap');setInv(!!d.inv);requestAnimationFrame(loop)}
+function start(d){setView(d.view||'chase');setRet(d.ret||'smooth');setInv(!!d.inv);requestAnimationFrame(loop)}
 window.claude?.hot?.snapshot?.(()=>({view:S.view,ret:S.ret,inv:S.inv}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
