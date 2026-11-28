@@ -28,7 +28,7 @@ body{background:#8fc6ea;color:var(--ink);font:15px/1.4 Sarabun,system-ui,sans-se
 @keyframes rec{50%{opacity:.2}}
 #inv{right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 12px);width:48px;height:48px;border-radius:50%;border:0;background:var(--glass);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff22}
 #inv:active,#camBtn:active{transform:scale(.94)}
-#camBtn{right:calc(max(16px,env(safe-area-inset-right,0px)) + 58px);top:calc(env(safe-area-inset-top,0px) + 12px);height:48px;border-radius:99px;border:0;background:var(--gold);color:#3a2a00;display:flex;gap:7px;align-items:center;padding:0 16px 0 12px;font:600 15px Mitr,sans-serif;cursor:pointer;box-shadow:0 3px 0 #b8860b;white-space:nowrap}
+#camBtn{right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 12px);height:48px;border-radius:99px;border:0;background:var(--gold);color:#3a2a00;display:flex;gap:7px;align-items:center;padding:0 16px 0 12px;font:600 15px Mitr,sans-serif;cursor:pointer;box-shadow:0 3px 0 #b8860b;white-space:nowrap}
 #camBtn:focus-visible{outline:2px solid #fff}
 #inv:focus-visible{outline:2px solid #fff}
 #toast{right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 68px);background:var(--glass);border-radius:12px;padding:6px 12px;font-size:14px;pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
@@ -74,7 +74,6 @@ body{background:#8fc6ea;color:var(--ink);font:15px/1.4 Sarabun,system-ui,sans-se
   <svg id="ret" viewBox="0 0 46 46"><circle cx="23" cy="23" r="17" fill="none" stroke="#ffd23f" stroke-width="3" stroke-dasharray="20 6.7"/><circle cx="23" cy="23" r="3.5" fill="#ffd23f"/></svg>
   <div class="score"><small>คะแนน</small><b id="sc">0</b><span>สูงสุด <span id="best">0</span></span></div>
   <div id="camTag"><i></i><span id="camName">กล้องหลังเครื่อง</span></div>
-  <button id="inv" aria-label="สลับทิศลากขึ้นลง"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg></button>
   <button id="camBtn" aria-label="เปลี่ยนกล้อง"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3a2a00" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>เปลี่ยนกล้อง</button>
   <div id="toast"></div>
   <div class="thr" id="thr"><div class="lbl">คันเร่ง</div><div class="track" id="track"><div class="ticks"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div><div class="pct" id="pct">70%</div></div>
@@ -86,7 +85,7 @@ body{background:#8fc6ea;color:var(--ink);font:15px/1.4 Sarabun,system-ui,sans-se
     <p>บินโชว์ หมุนตัว แล้วโชว์ท่าคอบร้าให้กล้องถ่าย</p>
     <div class="how">
       <div><svg viewBox="0 0 44 30" fill="none" stroke="#ffd23f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15h36M9 10l-5 5 5 5M35 10l5 5-5 5"/></svg>ลากซ้าย-ขวา<br>หมุนเครื่อง</div>
-      <div><svg viewBox="0 0 44 30" fill="none" stroke="#ffd23f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3v24M17 8l5-5 5 5M17 22l5 5 5-5"/></svg>ลากขึ้น-ลง<br>ก้ม-เชิดหัว</div>
+      <div><svg viewBox="0 0 44 30" fill="none" stroke="#ffd23f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3v24M17 8l5-5 5 5M17 22l5 5 5-5"/></svg>ลากขึ้น เชิดหัว<br>ลากลง ก้มหัว</div>
       <div><svg viewBox="0 0 44 30" fill="none" stroke="#ffd23f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 24h12c6 0 8-4 8-10s3-10 8-10M30 4h8M14 24l-4-4"/></svg>ลดคันเร่ง+เชิดแรง<br>ท่าคอบร้า</div>
     </div>
     <div class="go">แตะเพื่อบิน</div>
@@ -189,7 +188,6 @@ tEl.addEventListener('pointerup',()=>tp=null);tEl.addEventListener('pointercance
 addEventListener('resize',resize);resize();
 let toastT;
 function toast(s){$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,1600)}
-$('inv').addEventListener('click',()=>{S.inv=!S.inv;toast(S.inv?'ลากขึ้น = เชิดหัว':'ลากลง = เชิดหัว')});
 $('camBtn').addEventListener('click',()=>pickCam());
 $('menu').addEventListener('click',()=>{if(playing)return;playing=true;reset();$('menu').classList.add('off');pickCam(true)});
 
@@ -212,7 +210,7 @@ function step(dt){
   const kx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),ky=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);
   if(keys.Shift){thr=Math.min(1,thr+dt*.6);showThr()}if(keys.Control){thr=Math.max(0,thr-dt*.6);showThr()}
   const active=pressing||kx||ky;
-  let ix=pressing?inX:kx,iy=pressing?inY:ky;if(S.inv)iy=-iy;
+  let ix=pressing?inX:kx,iy=-(pressing?inY:ky); // drag up = nose up
   const dz=a=>Math.abs(a)<0.08?0:a;ix=dz(ix);iy=dz(iy);
   // 1) the player's steering target turns fast
   if(active){dq.setFromAxisAngle(AZ,-ix*ROLL*dt);qT.multiply(dq);dq.setFromAxisAngle(AX,iy*PITCH*dt);qT.multiply(dq);qT.normalize()}
