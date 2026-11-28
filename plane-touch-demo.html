@@ -1,0 +1,167 @@
+<title>เดโมเครื่องบินแตะหมุน</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a playful toy for trying controls
+   IDEA a toy plane over a tropical sea, seen from above
+   PICTURE the full-screen game canvas, plane, shadow, islands, clouds, gold rings
+   COLOUR sea blues, white plane with red wings, gold rings, dark glass HUD
+   TYPE Mitr + Sarabun
+   LAYOUT canvas fills the screen; mode chips across the top, angle readout at the bottom */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#0b4f7a;color:#fff;font:16px/1.45 Sarabun,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.hud{position:fixed;left:0;right:0;top:0;padding-top:calc(env(safe-area-inset-top,0px) + 12px);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;display:grid;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.top{justify-content:space-between}
+h1{font:600 20px/1.1 Mitr,sans-serif;margin:0;text-shadow:0 1px 3px #0006}
+.score{font:600 20px Mitr,sans-serif;white-space:nowrap;text-shadow:0 1px 3px #0006}
+.chips{pointer-events:auto;display:flex;flex-wrap:wrap;gap:4px;background:#04263dcc;border-radius:14px;padding:4px}
+.chips button{font:500 14px Mitr,sans-serif;color:#cfe6f5;background:none;border:0;border-radius:10px;padding:8px 12px;min-height:40px;cursor:pointer}
+.chips button[aria-pressed=true]{background:#ffd23f;color:#3a2a00}
+.chips button:focus-visible{outline:2px solid #fff}
+.lab{font:400 13px Sarabun,sans-serif;color:#cfe6f5;margin-right:2px;padding-left:8px;align-self:center}
+#desc{font-size:15px;background:#04263daa;border-radius:10px;padding:6px 10px;max-width:520px;justify-self:start}
+.foot{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);pointer-events:none;background:#04263dcc;border-radius:14px;padding:8px 14px;display:flex;gap:14px;align-items:center;white-space:nowrap;font-size:15px}
+#ang{font:600 22px Mitr,sans-serif;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+.dot{width:10px;height:10px;border-radius:50%;background:#6b8ba0}
+.dot.on{background:#ffd23f;box-shadow:0 0 10px #ffd23f}
+#hint{position:fixed;left:50%;top:58%;transform:translate(-50%,0);font:600 18px Mitr,sans-serif;background:#04263dcc;padding:10px 16px;border-radius:14px;pointer-events:none;transition:opacity .4s;text-align:center;max-width:calc(100% - 32px)}
+</style>
+
+<canvas id="cv"></canvas>
+<div class="hud">
+  <div class="row top"><h1>เครื่องบินแตะหมุน</h1><div class="score">ห่วง <span id="sc">0</span></div></div>
+  <div class="row">
+    <div class="chips" id="modes">
+      <button data-m="hold" aria-pressed="true">1 กดค้างหมุน</button>
+      <button data-m="sides" aria-pressed="false">2 ซ้าย/ขวา</button>
+      <button data-m="drag" aria-pressed="false">3 ลากนิ้วเอียง</button>
+    </div>
+    <div class="chips" id="rets">
+      <span class="lab">ปล่อยแล้ว</span>
+      <button data-r="snap" aria-pressed="true">กลับตรงทันที</button>
+      <button data-r="smooth" aria-pressed="false">ค่อยๆ กลับ</button>
+    </div>
+  </div>
+  <div id="desc"></div>
+</div>
+<div id="hint">แตะค้างที่ไหนก็ได้บนจอ</div>
+<div class="foot"><span class="dot" id="dot"></span><span id="st">ปล่อยอยู่</span><span id="ang">0°</span></div>
+
+<script>
+{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const DESC={
+  hold:'แตะค้างตรงไหนก็ได้ เครื่องบินจะหมุนตามเข็มนาฬิกาไปเรื่อยๆ จนครบรอบได้ พอปล่อยจะกลับมาหัวตรง',
+  sides:'แตะค้างจอซีกซ้ายเพื่อหมุนทวนเข็ม แตะซีกขวาเพื่อหมุนตามเข็ม พอปล่อยจะกลับมาหัวตรง',
+  drag:'แตะแล้วลากนิ้วไปซ้ายหรือขวา ยิ่งลากไกลยิ่งเอียงมาก (สูงสุด 90°) พอปล่อยจะกลับมาหัวตรง'
+};
+const S={mode:'hold',ret:'snap',score:0};
+let W=0,H=0,dpr=1;
+let ang=0,px=0,dist=0,t=0,pressing=false,touchX=0,touchY=0,startX=0,seen=false;
+const SPIN=200,SPEED=230,SMOOTH=9;
+let rings=[],islands=[],clouds=[],puffs=[],bursts=[];
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);if(!px)px=W/2}
+addEventListener('resize',resize);resize();
+const PY=()=>H*0.66;
+const sy=wy=>PY()-(wy-dist);
+
+function setMode(m){S.mode=m;document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('desc').textContent=DESC[m];ang=0;
+  $('hint').textContent=m==='sides'?'แตะค้างซีกซ้ายหรือขวาของจอ':m==='drag'?'แตะแล้วลากนิ้วไปซ้าย-ขวา':'แตะค้างที่ไหนก็ได้บนจอ';$('hint').style.opacity=1;seen=false}
+function setRet(r){S.ret=r;document.querySelectorAll('#rets button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===r))}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
+$('rets').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setRet(b.dataset.r)});
+
+const ids=new Set();
+cv.addEventListener('pointerdown',e=>{ids.add(e.pointerId);cv.setPointerCapture(e.pointerId);pressing=true;touchX=startX=e.clientX;touchY=e.clientY;if(!seen){seen=true;$('hint').style.opacity=0}});
+cv.addEventListener('pointermove',e=>{if(pressing){touchX=e.clientX;touchY=e.clientY}});
+const up=e=>{ids.delete(e.pointerId);if(!ids.size){pressing=false;if(S.ret==='snap')ang=0}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+const wrapA=a=>((a+180)%360+360)%360-180;
+function update(dt){
+  t+=dt;
+  if(pressing){
+    if(S.mode==='hold')ang+=SPIN*dt;
+    else if(S.mode==='sides')ang+=(touchX<W/2?-1:1)*SPIN*dt;
+    else{const k=90/Math.max(120,W*0.35);ang=Math.max(-90,Math.min(90,(touchX-startX)*k))}
+    ang=wrapA(ang);
+  }else if(S.ret==='smooth'){ang=wrapA(ang);ang-=ang*(1-Math.exp(-SMOOTH*dt));if(Math.abs(ang)<0.2)ang=0}
+  else ang=0;
+  const r=ang*Math.PI/180;
+  px+=Math.sin(r)*SPEED*dt;dist+=Math.cos(r)*SPEED*dt;
+  if(px<-30)px=W+30;if(px>W+30)px=-30;
+  // world spawning
+  const far=a=>a.reduce((m,o)=>Math.max(m,o.wy),dist);
+  while(far(rings)<dist+H*1.2){rings.push({x:60+rnd()*(W-120),wy:far(rings)+220+rnd()*160,hit:false})}
+  while(far(islands)<dist+H*1.5){islands.push({x:rnd()*W,wy:far(islands)+260+rnd()*380,r:40+rnd()*70,s:rnd()*1e6|0})}
+  while(far(clouds)<dist+H*1.6){clouds.push({x:rnd()*W,wy:far(clouds)+180+rnd()*260,r:30+rnd()*40})}
+  const keep=o=>sy(o.wy)<H+200&&sy(o.wy)>-H*2;
+  rings=rings.filter(keep);islands=islands.filter(keep);clouds=clouds.filter(keep);
+  for(const g of rings){if(!g.hit&&Math.hypot(g.x-px,sy(g.wy)-PY())<34){g.hit=true;S.score++;$('sc').textContent=S.score;bursts.push({x:g.x,wy:g.wy,t:0})}}
+  bursts=bursts.filter(b=>(b.t+=dt)<0.6);
+  if(Math.random()<dt*30){for(const s of[-1,1]){const ox=s*30,oy=6;puffs.push({x:px+ox*Math.cos(r)-oy*Math.sin(r),wy:dist-(ox*Math.sin(r)+oy*Math.cos(r)),t:0})}}
+  puffs=puffs.filter(p=>(p.t+=dt)<0.9);
+  $('ang').textContent=Math.round(ang)+'°';
+  $('dot').className='dot'+(pressing?' on':'');
+  $('st').textContent=pressing?(S.mode==='sides'?(touchX<W/2?'กดซ้าย หมุนทวนเข็ม':'กดขวา หมุนตามเข็ม'):'กดอยู่ กำลังหมุน'):'ปล่อยอยู่ หัวตรง';
+}
+
+function island(o){
+  const y=sy(o.wy);seed=o.s||1;
+  ctx.fillStyle='#3fb8c9';ctx.beginPath();ctx.ellipse(o.x,y,o.r*1.35,o.r*1.1,0,0,7);ctx.fill();
+  ctx.fillStyle='#f3dfa2';ctx.beginPath();ctx.ellipse(o.x,y,o.r*1.1,o.r*0.88,0,0,7);ctx.fill();
+  ctx.fillStyle='#4f9d4a';ctx.beginPath();ctx.ellipse(o.x-o.r*0.05,y-o.r*0.05,o.r*0.85,o.r*0.66,0,0,7);ctx.fill();
+  ctx.fillStyle='#3a7f39';for(let i=0;i<6;i++){const a=rnd()*6.28,d=rnd()*o.r*0.5;ctx.beginPath();ctx.arc(o.x+Math.cos(a)*d,y+Math.sin(a)*d*0.8,6+rnd()*8,0,7);ctx.fill()}
+  seed=o.s*7+3||5;
+}
+function plane(x,y,a,shadow){
+  ctx.save();ctx.translate(x,y);ctx.rotate(a*Math.PI/180);
+  const c=shadow?['#00253c55','#00253c55','#00253c55','#00253c55']:['#ffffff','#e8413b','#b42a26','#2f7fd1'];
+  // wings
+  ctx.fillStyle=c[1];ctx.beginPath();ctx.moveTo(-4,-8);ctx.lineTo(-42,4);ctx.lineTo(-42,12);ctx.lineTo(-4,8);ctx.lineTo(4,8);ctx.lineTo(42,12);ctx.lineTo(42,4);ctx.lineTo(4,-8);ctx.closePath();ctx.fill();
+  if(!shadow){ctx.fillStyle=c[2];ctx.fillRect(-42,8,38,4);ctx.fillRect(4,8,38,4);ctx.fillStyle='#fff';ctx.fillRect(-36,2,6,8);ctx.fillRect(30,2,6,8)}
+  // tail
+  ctx.fillStyle=c[1];ctx.beginPath();ctx.moveTo(-3,22);ctx.lineTo(-16,30);ctx.lineTo(-16,34);ctx.lineTo(16,34);ctx.lineTo(16,30);ctx.lineTo(3,22);ctx.fill();
+  // body
+  ctx.fillStyle=c[0];ctx.beginPath();ctx.ellipse(0,4,7,30,0,0,7);ctx.fill();
+  if(!shadow){ctx.fillStyle='#d9e3ea';ctx.beginPath();ctx.ellipse(3,6,3,26,0,0,7);ctx.fill();
+    ctx.fillStyle=c[3];ctx.beginPath();ctx.ellipse(0,-6,4.5,8,0,0,7);ctx.fill();
+    ctx.fillStyle='#ffffff99';ctx.beginPath();ctx.ellipse(-1.5,-9,1.5,3.5,0,0,7);ctx.fill();
+    ctx.fillStyle='#e8413b';ctx.beginPath();ctx.arc(0,-25,4,0,7);ctx.fill();
+    ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,-27,14,2.5,0,0,7);ctx.stroke()}
+  ctx.restore();
+}
+function draw(){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a5d8f');g.addColorStop(1,'#1186b8');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // wave flecks
+  ctx.strokeStyle='#ffffff22';ctx.lineWidth=2;
+  for(let i=0;i<40;i++){const wx=(i*97)%W,wy=((i*173+dist)%(H+40))-20;ctx.beginPath();ctx.moveTo(wx,wy);ctx.quadraticCurveTo(wx+8,wy-4,wx+16,wy);ctx.stroke()}
+  islands.forEach(island);
+  for(const r of rings){if(r.hit)continue;const y=sy(r.wy);ctx.strokeStyle='#00253c44';ctx.lineWidth=7;ctx.beginPath();ctx.arc(r.x+14,y+20,24,0,7);ctx.stroke();ctx.strokeStyle='#ffd23f';ctx.beginPath();ctx.arc(r.x,y,24,0,7);ctx.stroke();ctx.strokeStyle='#fff7c2';ctx.lineWidth=2;ctx.beginPath();ctx.arc(r.x,y,24,3.6,5.2);ctx.stroke()}
+  for(const b of bursts){const y=sy(b.wy),k=b.t/0.6;ctx.strokeStyle=`rgba(255,210,63,${1-k})`;ctx.lineWidth=4;ctx.beginPath();ctx.arc(b.x,y,24+k*40,0,7);ctx.stroke()}
+  plane(px+16,PY()+24,ang,true);
+  for(const p of puffs){const k=p.t/0.9;ctx.fillStyle=`rgba(255,255,255,${0.5*(1-k)})`;ctx.beginPath();ctx.arc(p.x,sy(p.wy),2+k*5,0,7);ctx.fill()}
+  plane(px,PY(),ang,false);
+  for(const c of clouds){const y=PY()-(c.wy-dist)*1.3;if(y<-80||y>H+80)continue;ctx.fillStyle='#ffffffb0';for(const[dx,dy,f]of[[0,0,1],[c.r*.8,6,.75],[-c.r*.8,8,.7],[c.r*.3,-c.r*.4,.7]]){ctx.beginPath();ctx.arc(c.x+dx,y+dy,c.r*f,0,7);ctx.fill()}}
+  if(pressing){ctx.strokeStyle='#ffffffcc';ctx.lineWidth=3;ctx.beginPath();ctx.arc(touchX,touchY,28+Math.sin(t*10)*3,0,7);ctx.stroke();
+    if(S.mode==='drag'){ctx.setLineDash([6,6]);ctx.beginPath();ctx.moveTo(startX,touchY);ctx.lineTo(touchX,touchY);ctx.stroke();ctx.setLineDash([])}}
+  if(S.mode==='sides'){ctx.strokeStyle='#ffffff26';ctx.lineWidth=2;ctx.setLineDash([10,10]);ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();ctx.setLineDash([]);
+    if(pressing){ctx.fillStyle='#ffffff14';ctx.fillRect(touchX<W/2?0:W/2,0,W/2,H)}}
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
+function start(d){if(d&&d.mode)setMode(d.mode);else setMode('hold');if(d&&d.ret)setRet(d.ret);if(d&&d.score){S.score=d.score;$('sc').textContent=d.score}requestAnimationFrame(loop)}
+window.claude?.hot?.snapshot?.(()=>({mode:S.mode,ret:S.ret,score:S.score}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
