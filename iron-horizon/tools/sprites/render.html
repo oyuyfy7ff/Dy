@@ -34,5 +34,5 @@ function weaponMesh(kind) {
   return g;
 }
 const gltf = await new GLTFLoader().loadAsync('./soldier-swat.glb');
-window.READY = true; window.T = { SkeletonUtils, THREE, gltf, scene, renderer, cam, weaponMesh, PXM, V, sun };
+window.READY = true; window.T = { GLTFLoader, SkeletonUtils, THREE, gltf, scene, renderer, cam, weaponMesh, PXM, V, sun };
 </script></body></html>
