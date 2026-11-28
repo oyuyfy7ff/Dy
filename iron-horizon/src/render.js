@@ -68,7 +68,7 @@
     setGame(game) {
       this.game = game; this.G = game.G;
       this.fx = []; this.decals = []; this.trails.clear(); this.selected.clear(); this.mode = null;
-      this.uAng = new Map(); this.aaAng = new Map();
+      this.uAng = new Map(); this.aaAng = new Map(); this.uTrack = new Map(); this.clouds = null;
       this.buildTerrain();
       this.setupTerritory();
       game.on('territory', (tiles) => this.markTerritory(tiles));
@@ -123,50 +123,81 @@
       }
       let emin = Infinity, emax = -Infinity;
       for (let t = 0; t < N; t++) if (G.terrain[t]) { emin = Math.min(emin, G.elev[t]); emax = Math.max(emax, G.elev[t]); }
-      const vF = new Float32Array(N), eF = new Float32Array(N), dF = new Float32Array(N);
-      const rF = new Float32Array(N), gF = new Float32Array(N), bF = new Float32Array(N);
-      const SAND = [214, 200, 150];
+      // ---- ข้อมูลต่อช่อง: บก/น้ำ, ความสูง, ความลึก, ความชื้น, น้ำหนักแต่ละไบโอม ----
+      const vF = new Float32Array(N), eF = new Float32Array(N), dF = new Float32Array(N), mF = new Float32Array(N);
+      const wF = [1, 2, 3, 4].map(() => new Float32Array(N)); // ทุ่ง, ป่า, ภูเขา, ทะเลทราย
       for (let t = 0; t < N; t++) {
         const tr = G.terrain[t];
         vF[t] = tr ? 1 : -1;
         eF[t] = tr ? (G.elev[t] - emin) / (emax - emin + 1e-6) : 0;
         dF[t] = tr ? 0 : cd[t];
-        const c = tr ? C.terrains[tr].color : SAND;
-        rF[t] = c[0]; gF[t] = c[1]; bF[t] = c[2];
+        mF[t] = G.moist ? G.moist[t] : 0.5;
+        if (tr) wF[tr - 1][t] = 1;
+        else { // ใต้น้ำ: ให้น้ำหนักตามช่องบกข้างๆ เพื่อไม่ให้สีริมฝั่งเพี้ยน
+          const tx = t % W, ty = (t / W) | 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = tx + dx, ny = ty + dy; if (nx >= 0 && ny >= 0 && nx < W && ny < H && G.terrain[ny * W + nx]) wF[G.terrain[ny * W + nx] - 1][t] += 0.25; }
+        }
       }
-      const V = upsample(vF, W, H, OS, 'cr', K), E = upsample(eF, W, H, OS, 'bs', K), D = upsample(dF, W, H, OS, 'bs', K);
-      const R = upsample(rF, W, H, OS, 'bs', K), Gc = upsample(gF, W, H, OS, 'bs', K), B = upsample(bF, W, H, OS, 'bs', K);
+      const V = upsample(vF, W, H, OS, 'cr', K), E = upsample(eF, W, H, OS, 'bs', K), D = upsample(dF, W, H, OS, 'bs', K), Mo = upsample(mF, W, H, OS, 'bs', K);
+      const WB = wF.map((f) => upsample(f, W, H, OS, 'bs', K));
       this.landV = V;
-      const OW = W * OS, OH = H * OS;
+      const OW = W * OS, OH = H * OS, NP = OW * OH;
+      // ---- noise ละเอียดระดับพิกเซล (value noise หลายชั้น) ----
+      const seed = G.seed | 0;
+      const h2 = (x, y) => { let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+      const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+        const a = h2(ix, iy), b2 = h2(ix + 1, iy), c2 = h2(ix, iy + 1), d2 = h2(ix + 1, iy + 1); return a + (b2 - a) * sx + (c2 - a) * sy + (a - b2 - c2 + d2) * sx * sy; };
+      const fbm = (x, y) => vn(x / 40, y / 40) * 0.45 + vn(x / 18, y / 18) * 0.28 + vn(x / 8, y / 8) * 0.17 + vn(x / 3.5, y / 3.5) * 0.1;
+      const HT = new Float32Array(NP), DET = new Float32Array(NP), CAN = new Float32Array(NP);
+      for (let py = 0; py < OH; py++) for (let px = 0; px < OW; px++) {
+        const i = py * OW + px, f = fbm(px, py), can = vn(px / 2.2, py / 2.2) * 0.6 + vn(px / 5, py / 5) * 0.4;
+        DET[i] = f; CAN[i] = can;
+        // ความสูงสำหรับแสงเงา: ภาพรวม + รายละเอียดภูเขา (ridge) + เรือนยอดไม้
+        const ridge = 1 - Math.abs(vn(px / 14, py / 14) * 2 - 1);
+        HT[i] = E[i] * 1.2 + WB[2][i] * (ridge * 0.45 + f * 0.25) + WB[1][i] * can * 0.05 + f * 0.06;
+      }
       const c = document.createElement('canvas'); c.width = OW; c.height = OH;
       const x = c.getContext('2d');
       const img = x.createImageData(OW, OH), d = img.data;
-      const SHALLOW = [78, 168, 178], DEEP = [16, 48, 92], BEACH = [232, 218, 172];
+      const SHALLOW = [74, 160, 172], DEEP = [14, 44, 86], BEACH = [228, 214, 168];
       for (let py = 0; py < OH; py++) for (let px = 0; px < OW; px++) {
-        const i = py * OW + px, v = V[i];
-        const n = hash(px, py) - 0.5;
+        const i = py * OW + px, v = V[i], f = DET[i];
         let r, g, b;
         if (v > 0) {
-          const e = E[i];
+          const e = E[i], mo = Mo[i], can = CAN[i];
+          // สีแต่ละไบโอม
+          const lush = Math.max(0, Math.min(1, (mo - 0.35) * 2.2 + (f - 0.5) * 0.8));
+          const pr = lerp(182, 104, lush), pg = lerp(172, 150, lush), pb = lerp(100, 70, lush); // ทุ่งหญ้า แห้ง->เขียว
+          const fd = can > 0.55 ? 0.78 : 1.0;
+          const fr = lerp(40, 66, f) * fd, fg = lerp(74, 108, f) * fd, fb = lerp(38, 56, f) * fd; // ป่า มีเรือนยอด
+          const rk = Math.max(0, Math.min(1, f * 1.4 - 0.2));
+          const hr = lerp(112, 168, rk), hg = lerp(100, 150, rk), hb = lerp(86, 120, rk); // หินภูเขา
+          const rip = Math.sin(px * 0.32 + f * 9 + py * 0.06) * 0.045;
+          const dr = 224 * (1 + rip), dg = 198 * (1 + rip), db = 142 * (1 + rip); // ทะเลทราย มีลอนทราย
+          let w0 = WB[0][i], w1 = WB[1][i], w2 = WB[2][i], w3 = WB[3][i]; const ws = w0 + w1 + w2 + w3 || 1; w0 /= ws; w1 /= ws; w2 /= ws; w3 /= ws;
+          r = pr * w0 + fr * w1 + hr * w2 + dr * w3; g = pg * w0 + fg * w1 + hg * w2 + dg * w3; b = pb * w0 + fb * w1 + hb * w2 + db * w3;
+          // แสงเงาจากความสูงละเอียด (แสงมาจากทิศตะวันตกเฉียงเหนือ)
           const xl = px > 0 ? i - 1 : i, xr = px < OW - 1 ? i + 1 : i, yu = py > 0 ? i - OW : i, yd = py < OH - 1 ? i + OW : i;
-          let sh = 1 + (E[xl] - E[xr] + E[yu] - E[yd]) * 22;
-          sh = sh < 0.72 ? 0.72 : sh > 1.3 ? 1.3 : sh;
-          const tint = (0.9 + e * 0.16) * sh + n * 0.05;
-          r = R[i] * tint; g = Gc[i] * tint; b = B[i] * tint;
-          if (v < 0.4) { const k = (1 - v / 0.4) * 0.7; r = lerp(r, BEACH[0], k); g = lerp(g, BEACH[1], k); b = lerp(b, BEACH[2], k); }
-          if (e > 0.86) { const k = Math.min(1, (e - 0.86) / 0.12) * 0.85; r = lerp(r, 245, k); g = lerp(g, 247, k); b = lerp(b, 250, k); }
+          let sh = 1 + (HT[xl] - HT[xr] + HT[yu] - HT[yd]) * 9;
+          sh = sh < 0.58 ? 0.58 : sh > 1.38 ? 1.38 : sh;
+          const tone = (0.92 + e * 0.12 + (f - 0.5) * 0.12) * sh;
+          r *= tone; g *= tone; b *= tone;
+          if (v < 0.4) { const k = (1 - v / 0.4) * 0.72 * (1 - w2 * 0.6); r = lerp(r, BEACH[0], k); g = lerp(g, BEACH[1], k); b = lerp(b, BEACH[2], k); }
+          const snow = e + (f - 0.5) * 0.12 + w2 * 0.05;
+          if (snow > 0.91 && w2 > 0.4) { const k = Math.min(1, (snow - 0.91) / 0.06) * 0.9 * w2; r = lerp(r, 246 * sh, k); g = lerp(g, 248 * sh, k); b = lerp(b, 252 * sh, k); }
         } else {
           const t = Math.min(1, D[i] / 6) ** 0.7;
           r = lerp(SHALLOW[0], DEEP[0], t); g = lerp(SHALLOW[1], DEEP[1], t); b = lerp(SHALLOW[2], DEEP[2], t);
-          const wave = Math.sin(px * 0.21 + Math.sin(py * 0.13) * 2.2) * Math.sin(py * 0.17 + px * 0.05);
-          const k = 1 + n * 0.03 + wave * 0.025;
+          const k = 0.94 + f * 0.12;
           r *= k; g *= k; b *= k;
-          if (v > -0.16) { const f = (1 + v / 0.16) * 0.55; r = lerp(r, 235, f); g = lerp(g, 245, f); b = lerp(b, 245, f); }
+          if (v > -0.16) { const fo = (1 + v / 0.16) * 0.5; r = lerp(r, 232, fo); g = lerp(g, 244, fo); b = lerp(b, 244, fo); }
         }
         const p = i * 4;
         d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = 255;
       }
       x.putImageData(img, 0, 0);
+      this.deco = IH.buildWorldDeco(G);
+      IH.drawWorldStatic(x, this.deco, OS);
       this.decorate(x, eF);
       this.terrainCanvas = c;
     }
@@ -179,10 +210,11 @@
       for (let t = 0; t < W * H; t++) {
         const tr = G.terrain[t], tx = t % W, ty = (t / W) | 0;
         if (G.cityAt[t] >= 0) continue;
-        if (tr === 2) for (let k = 0; k < 3; k++) items.push({ k: 'tree', x: (tx + 0.15 + rng.next() * 0.7) * OS, y: (ty + 0.15 + rng.next() * 0.7) * OS, r: OS * (0.15 + rng.next() * 0.09), c: rng.next() });
+        if (this.deco && this.deco.busy[t]) continue; // ถนน/แม่น้ำ/ราง ไม่ต้องมีต้นไม้ทับ
+        if (tr === 2 && rng.next() < 0.25) items.push({ k: 'tree', x: (tx + rng.next()) * OS, y: (ty + rng.next()) * OS, r: OS * (0.12 + rng.next() * 0.08), c: rng.next() });
         else if (tr === 1 && rng.next() < 0.06) items.push({ k: 'tree', x: (tx + rng.next()) * OS, y: (ty + rng.next()) * OS, r: OS * 0.13, c: rng.next() });
-        else if (tr === 3 && rng.next() < 0.85) items.push({ k: 'peak', x: (tx + 0.3 + rng.next() * 0.4) * OS, y: (ty + 0.55 + rng.next() * 0.3) * OS, s: OS * (0.75 + rng.next() * 0.4), snow: eF[t] > 0.8 });
-        else if (tr === 4 && rng.next() < 0.12) items.push({ k: 'dune', x: (tx + rng.next()) * OS, y: (ty + rng.next()) * OS });
+        else if (false) items.push({ k: 'peak', x: (tx + 0.3 + rng.next() * 0.4) * OS, y: (ty + 0.55 + rng.next() * 0.3) * OS, s: OS * (0.75 + rng.next() * 0.4), snow: eF[t] > 0.8 });
+        else if (false) items.push({ k: 'dune', x: (tx + rng.next()) * OS, y: (ty + rng.next()) * OS });
       }
       for (const ct of G.cities) {
         const cx = ((ct.tile % W) + 0.5) * OS, cy = (((ct.tile / W) | 0) + 0.5) * OS;
@@ -380,18 +412,23 @@
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x * T, d.y * T, d.r * T, 0, 7); ctx.fill();
       }
 
+      IH.drawWorldLive(this, ctx, now, vis);
+      const detail = this.cam.z >= 1.45;
+      if (detail) this.drawTracks(ctx, now, vis);
       this.drawOverlaysUnder(ctx);
 
       for (const city of G.cities) {
         const wx = game.cx(city.tile) * T, wy = game.cy(city.tile) * T;
-        if (vis(wx, wy)) this.drawCity(ctx, city, wx, wy);
+        if (vis(wx, wy)) { this.drawCity(ctx, city, wx, wy); if (city.hp < 60) this.burn(ctx, wx, wy, city.hp / 100, now, city.id); }
       }
-      const detail = this.cam.z >= 1.45;
       const fdt = Math.min(0.1, (now - (this.lastFrame || now)) / 1000); this.lastFrame = now;
       for (const id in G.buildings) {
         const b = G.buildings[id];
         const wx = game.cx(b.tile) * T, wy = game.cy(b.tile) * T;
-        if (vis(wx, wy)) detail ? this.drawBuildingModel(ctx, b, wx, wy, now) : this.drawBuilding(ctx, b, wx, wy);
+        if (!vis(wx, wy)) continue;
+        if (detail) this.drawBuildingModel(ctx, b, wx, wy, now); else this.drawBuilding(ctx, b, wx, wy);
+        const hf = b.hp / BL[b.type].hp;
+        if (hf < 0.6 && b.progress >= 1) this.burn(ctx, wx, wy, hf, now, b.id);
       }
 
       if (this.selected.size) {
@@ -428,6 +465,8 @@
 
       this.drawProjectiles(ctx);
       this.drawFx(ctx, now);
+      if (this.cam.z < 1.8) IH.drawSky(this, ctx, now);
+      IH.drawNight(this, ctx, IH.nightLevel(G));
       this.drawOverlaysOver(ctx);
 
       // ---- ป้ายชื่อ (พิกัดหน้าจอ) ----
@@ -579,9 +618,56 @@
       }
     }
 
+    // ควัน/ไฟบนสิ่งที่เสียหาย (หนักขึ้นเมื่อ HP น้อย)
+    burn(ctx, x, y, hf, now, seed) {
+      const sev = Math.min(1, (0.6 - hf) / 0.5);
+      for (let i = 0; i < 4; i++) {
+        const ph = ((now / 1500 + i / 4 + seed * 0.37) % 1 + 1) % 1;
+        const px = x + Math.sin(seed + i) * 3 + ph * 8, py = y - ph * (14 + sev * 10), r = 2 + ph * (4 + sev * 5);
+        ctx.fillStyle = `rgba(${45 + 30 * (1 - sev)},${42 + 30 * (1 - sev)},${40 + 30 * (1 - sev)},${(0.55 + sev * 0.2) * (1 - ph)})`; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+      }
+      if (hf < 0.35) {
+        const fl = 1 + Math.sin(now / 70 + seed) * 0.25, g = ctx.createRadialGradient(x, y - 1, 0, x, y - 1, 5 * fl);
+        g.addColorStop(0, 'rgba(255,240,180,0.95)'); g.addColorStop(0.45, 'rgba(255,140,30,0.85)'); g.addColorStop(1, 'rgba(255,60,10,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - 1, 5 * fl, 0, 7); ctx.fill();
+      }
+    }
+
+    // รอยสายพานรถถังบนพื้น (ซูมใกล้)
+    drawTracks(ctx, now, vis) {
+      const M = this.uTrack;
+      for (const u of this.G.units) {
+        if (u.type === 'INFANTRY') continue;
+        let tr = M.get(u.id);
+        if (!tr) M.set(u.id, (tr = { pts: [], t: 0 }));
+        const last = tr.pts[tr.pts.length - 1];
+        if (!last || Math.hypot(last[0] - u.x, last[1] - u.y) > 0.18) { tr.pts.push([u.x, u.y, now]); if (tr.pts.length > 40) tr.pts.shift(); }
+        tr.seen = now;
+      }
+      ctx.lineCap = 'round';
+      for (const [id, tr] of M) {
+        if (now - tr.seen > 3000) { M.delete(id); continue; }
+        for (let i = 1; i < tr.pts.length; i++) {
+          const [ax, ay, at] = tr.pts[i - 1], [bx, by] = tr.pts[i];
+          const age = (now - at) / 25000; if (age > 1) continue;
+          if (!vis(ax * T, ay * T)) continue;
+          const a = Math.atan2(by - ay, bx - ax), ox = -Math.sin(a) * 0.18 * T, oy = Math.cos(a) * 0.18 * T;
+          ctx.strokeStyle = `rgba(60,45,30,${0.28 * (1 - age)})`; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(ax * T + ox, ay * T + oy); ctx.lineTo(bx * T + ox, by * T + oy); ctx.moveTo(ax * T - ox, ay * T - oy); ctx.lineTo(bx * T - ox, by * T - oy); ctx.stroke();
+        }
+      }
+    }
+
     // ---------- โมเดลละเอียด (ตอนซูมใกล้) ----------
     drawBuildingModel(ctx, b, wx, wy, now) {
-      const M = IH.Models, col = this.G.countries[b.owner].color, pal = b.owner % 4, SC = 1.08;
+      // เอียง/เลื่อนเล็กน้อยตามตำแหน่ง ไม่ให้อาคารเรียงเป็นตาราง
+      const h = Math.sin(b.tile * 12.9898) * 43758.5453, f = h - Math.floor(h), f2 = (f * 7.13) % 1;
+      ctx.save(); ctx.translate(wx + (f - 0.5) * T * 0.3, wy + (f2 - 0.5) * T * 0.3); ctx.rotate((f - 0.5) * 0.9);
+      this.drawBuildingModelLocal(ctx, b, 0, 0, now);
+      ctx.restore();
+    }
+    drawBuildingModelLocal(ctx, b, wx, wy, now) {
+      const M = IH.Models, col = this.G.countries[b.owner].color, pal = b.owner % 4, SC = 1.55; // ฐานทัพใหญ่กว่า 1 ช่อง ล้นออกไปได้
       const img = M.building(b.type, col, pal), sz = img.size * T * SC, k = (T / 2) * SC;
       ctx.save();
       if (b.progress < 1) ctx.globalAlpha = 0.5;

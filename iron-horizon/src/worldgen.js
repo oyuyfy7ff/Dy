@@ -36,18 +36,36 @@
     }
     const L = [layer(28), layer(14), layer(7), layer(3.5)];
     const M = [layer(22), layer(9)];
+    // บิดพิกัดด้วย noise (domain warp) ให้ชายฝั่งเป็นอ่าว/แหลมแบบธรรมชาติ
+    const WX = [layer(30), layer(11)], WY = [layer(30), layer(11)];
+    // รูปร่างแผ่นดินสุ่มจากหลายก้อนรวมกัน ทุกเกมไม่ซ้ำกัน
+    const blobs = [];
+    const nb = 2 + rng.int(3);
+    for (let k = 0; k < nb; k++) {
+      const a = rng.range(0, Math.PI * 2), d = k ? rng.range(0.12, 0.26) : rng.range(0, 0.08);
+      blobs.push({ x: W * (0.5 + Math.cos(a) * d), y: H * (0.5 + Math.sin(a) * d * 1.2), rx: W * rng.range(0.2, 0.31), ry: H * rng.range(0.22, 0.33), rot: rng.range(0, Math.PI) });
+    }
+    const clampX = (v) => Math.max(0, Math.min(W - 1, v)), clampY = (v) => Math.max(0, Math.min(H - 1, v));
     const elev = new Float32Array(N), moist = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      let e = L[0](x, y) * 0.5 + L[1](x, y) * 0.27 + L[2](x, y) * 0.15 + L[3](x, y) * 0.08;
-      const fx = Math.min(x, W - 1 - x) / (W * 0.2), fy = Math.min(y, H - 1 - y) / (H * 0.2);
-      const f = Math.min(1, fx) * Math.min(1, fy);
-      e = e * (0.45 + 0.55 * f) - (1 - f) * 0.25;
+      const wx = clampX(x + (WX[0](x, y) - 0.5) * W * 0.22 + (WX[1](x, y) - 0.5) * W * 0.07);
+      const wy = clampY(y + (WY[0](x, y) - 0.5) * H * 0.22 + (WY[1](x, y) - 0.5) * H * 0.07);
+      const n = L[0](wx, wy) * 0.5 + L[1](wx, wy) * 0.27 + L[2](wx, wy) * 0.15 + L[3](wx, wy) * 0.08;
+      let m = -1;
+      for (const b of blobs) {
+        const dx = wx - b.x, dy = wy - b.y, c = Math.cos(b.rot), s2 = Math.sin(b.rot);
+        const u = (dx * c + dy * s2) / b.rx, v = (-dx * s2 + dy * c) / b.ry;
+        m = Math.max(m, 1 - (u * u + v * v));
+      }
+      const bd = Math.min(x, W - 1 - x, y, H - 1 - y) / (Math.min(W, H) * 0.2), border = Math.min(1, bd * bd * (3 - 2 * Math.min(1, bd)));
+      let e = n * 0.45 + Math.max(-0.8, m) * 0.8;
+      e = e * border - (1 - border) * 0.6;
       elev[i] = e;
       moist[i] = M[0](x, y) * 0.65 + M[1](x, y) * 0.35;
     }
     const sorted = Float32Array.from(elev).sort();
-    const sea = sorted[Math.floor(N * 0.42)];
+    const sea = sorted[Math.floor(N * 0.52)];
     const landE = [];
     for (let i = 0; i < N; i++) if (elev[i] > sea) landE.push(elev[i]);
     landE.sort((a, b) => a - b);
@@ -172,7 +190,7 @@
 
     return {
       version: 1, seed, W, H, N: NC, player: opts.player, difficulty: opts.difficulty || 'normal',
-      terrain, elev, deposit, owner, cityAt, bldAt: new Int32Array(N).fill(-1),
+      terrain, elev, moist, deposit, owner, cityAt, bldAt: new Int32Array(N).fill(-1),
       countries, cities, buildings: {}, units: [], projectiles: [],
       war: new Uint8Array(NC * NC), truce: new Int32Array(NC * NC), warStart: new Int32Array(NC * NC),
       pending: [], nextId: 1, step: 0, day: 0, over: null,

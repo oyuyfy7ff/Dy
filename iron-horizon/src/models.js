@@ -267,13 +267,29 @@
   }
 
   // ---------- อาคาร (พื้นที่ฐานราว 1 ช่อง) ----------
-  function ground(x, kind) {
+  // ฐานอาคารรูปทรงอิสระ (ไม่ใช่สี่เหลี่ยม)
+  function blobPath(x, seed, R) {
+    const r = IH.makeRng(seed), n = 11, rs = Array.from({ length: n }, () => R * r.range(0.82, 1.04));
+    const P = (k) => { const a = (k / n) * Math.PI * 2; return [Math.cos(a) * rs[k % n], Math.sin(a) * rs[k % n]]; };
+    x.beginPath();
+    const m0 = P(0), m1 = P(1); x.moveTo((m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2);
+    for (let k = 1; k <= n; k++) { const a = P(k), b = P(k + 1); x.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+    x.closePath();
+  }
+  function ground(x, kind, seed) {
     const base = kind === 'concrete' ? ['#c4c1b8', '#a9a59a'] : ['#b7ab8b', '#9a8f70'];
-    shadowed(x, () => { x.fillStyle = base[1]; rr(x, -0.96, -0.96, 1.92, 1.92, 0.22); x.fill(); }, 5, 1.5, 2.5);
-    x.fillStyle = lin(x, -1, -1, 1, 1, [[0, base[0]], [1, base[1]]]); rr(x, -0.96, -0.96, 1.92, 1.92, 0.22); x.fill();
-    const r = IH.makeRng(kind.length * 31);
-    for (let i = 0; i < 120; i++) { x.fillStyle = r.next() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; x.fillRect(r.range(-0.9, 0.9), r.range(-0.9, 0.9), 0.02, 0.02); }
-    x.strokeStyle = 'rgba(70,70,60,0.75)'; x.lineWidth = 0.018; x.setLineDash([0.05, 0.035]); rr(x, -0.92, -0.92, 1.84, 1.84, 0.2); x.stroke(); x.setLineDash([]); // รั้ว
+    seed = seed || kind.length * 31;
+    // ขอบหญ้า/ดินนุ่มๆ รอบฐาน
+    x.save(); blobPath(x, seed, 1.08); x.fillStyle = 'rgba(80,70,50,0.18)'; x.fill(); x.restore();
+    shadowed(x, () => { blobPath(x, seed, 0.98); x.fillStyle = base[1]; x.fill(); }, 5, 1.5, 2.5);
+    blobPath(x, seed, 0.98); x.fillStyle = lin(x, -1, -1, 1, 1, [[0, base[0]], [1, base[1]]]); x.fill();
+    x.save(); blobPath(x, seed, 0.98); x.clip();
+    const r = IH.makeRng(seed);
+    for (let i = 0; i < 140; i++) { x.fillStyle = r.next() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.08)'; x.beginPath(); x.arc(r.range(-1, 1), r.range(-1, 1), r.range(0.008, 0.02), 0, 7); x.fill(); }
+    x.restore();
+    blobPath(x, seed, 0.93); x.strokeStyle = 'rgba(70,70,60,0.7)'; x.lineWidth = 0.016; x.setLineDash([0.05, 0.035]); x.stroke(); x.setLineDash([]); // รั้วโค้งตามฐาน
+    // พุ่มไม้รอบรั้ว
+    for (let i = 0; i < 7; i++) { const a = r.range(0, Math.PI * 2), d = r.range(0.9, 1.02); const px = Math.cos(a) * d, py = Math.sin(a) * d; x.fillStyle = rad(x, px, py, 0.09, [[0, '#6f9a4e'], [1, '#3c5f2c']], px - 0.03, py - 0.03); x.beginPath(); x.arc(px, py, r.range(0.06, 0.1), 0, 7); x.fill(); }
   }
   function flag(x, px, py, col) {
     x.fillStyle = 'rgba(0,0,0,0.3)'; x.beginPath(); x.ellipse(px + 0.12, py + 0.04, 0.16, 0.035, 0, 0, 7); x.fill();
@@ -312,23 +328,24 @@
     FARM(x, col) {
       const fields = [['#9cbf55', '#86a945'], ['#d8c35e', '#c4ad49'], ['#7fae4c', '#6c9a3d'], ['#c9a964', '#b29254']];
       const cells = [[-0.94, -0.94], [0, -0.94], [-0.94, 0], [0, 0]];
-      shadowed(x, () => { x.fillStyle = '#8a9a50'; rr(x, -0.96, -0.96, 1.92, 1.92, 0.22); x.fill(); }, 4, 1, 2);
-      x.save(); rr(x, -0.96, -0.96, 1.92, 1.92, 0.22); x.clip();
+      shadowed(x, () => { blobPath(x, 7, 1.0); x.fillStyle = '#8a9a50'; x.fill(); }, 4, 1, 2);
+      x.save(); blobPath(x, 7, 1.0); x.clip(); x.rotate(0.18);
       cells.forEach(([cx, cy], i) => {
         x.fillStyle = fields[i][0]; x.fillRect(cx, cy, 0.94, 0.94);
         x.strokeStyle = fields[i][1]; x.lineWidth = 0.022;
         for (let k = 0.03; k < 0.94; k += 0.06) { x.beginPath(); if (i % 2) { x.moveTo(cx + k, cy); x.lineTo(cx + k, cy + 0.94); } else { x.moveTo(cx, cy + k); x.lineTo(cx + 0.94, cy + k); } x.stroke(); }
       });
+      x.strokeStyle = '#a58f62'; x.lineWidth = 0.05; x.beginPath(); x.moveTo(-1.2, 0); x.lineTo(1.2, 0); x.moveTo(0, -1.2); x.lineTo(0, 1.2); x.stroke(); // ทางเดินดิน
       x.restore();
-      x.strokeStyle = '#a58f62'; x.lineWidth = 0.05; x.beginPath(); x.moveTo(-0.96, 0); x.lineTo(0.96, 0); x.moveTo(0, -0.96); x.lineTo(0, 0.96); x.stroke(); // ทางเดินดิน
-      x.fillStyle = '#b8ab8a'; rr(x, 0.28, 0.24, 0.62, 0.62, 0.06); x.fill(); // ลานบ้าน
+      for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3, px = Math.cos(a) * 0.98, py = Math.sin(a) * 0.98; x.fillStyle = rad(x, px, py, 0.1, [[0, '#6f9a4e'], [1, '#3c5f2c']], px - 0.03, py - 0.03); x.beginPath(); x.arc(px, py, 0.08, 0, 7); x.fill(); }
+      x.fillStyle = '#b8ab8a'; x.beginPath(); x.ellipse(0.56, 0.52, 0.34, 0.3, 0, 0, 7); x.fill(); // ลานบ้าน
       gable(x, 0.34, 0.3, 0.36, 0.22, '#a23d2b');
       gable(x, 0.34, 0.6, 0.2, 0.2, '#8f8f88', false);
       tank3d(x, 0.78, 0.4, 0.08, 1); tank3d(x, 0.78, 0.62, 0.08, 1);
       truck(x, 0.62, 0.8, 0.2, '#c23b22'); // รถแทรกเตอร์
     },
     MINE(x, col) {
-      ground(x, 'dirt');
+      ground(x, 'dirt', 11);
       for (let i = 0; i < 5; i++) { x.fillStyle = ['#9c7b55', '#8a6a46', '#785b3a', '#654a2f', '#523b24'][i]; x.beginPath(); x.ellipse(-0.18, 0.1, 0.72 - i * 0.13, 0.58 - i * 0.105, -0.2, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,240,210,0.18)'; x.lineWidth = 0.012; x.stroke(); }
       x.strokeStyle = '#b39a74'; x.lineWidth = 0.05; x.beginPath(); x.moveTo(0.48, -0.1); x.quadraticCurveTo(0.2, 0.55, -0.3, 0.45); x.quadraticCurveTo(-0.7, 0.3, -0.5, -0.05); x.stroke(); // ถนนลงหลุม
       truck(x, 0.15, 0.48, 2.9, '#e0b21e'); truck(x, -0.52, 0.1, 1.6, '#e0b21e');
@@ -338,7 +355,7 @@
       gable(x, 0.5, 0.05, 0.36, 0.22, '#7c8a96');
     },
     OILWELL(x, col) {
-      ground(x, 'dirt');
+      ground(x, 'dirt', 23);
       x.fillStyle = '#8f8c84'; rr(x, -0.85, -0.85, 0.85, 0.8, 0.05); x.fill(); rr(x, -0.85, 0.15, 0.85, 0.7, 0.05); x.fill(); // ฐานปั๊ม
       x.strokeStyle = '#4b4f52'; x.lineWidth = 0.03; x.beginPath(); x.moveTo(-0.42, -0.45); x.lineTo(0.3, -0.45); x.lineTo(0.3, 0.45); x.lineTo(-0.42, 0.5); x.stroke(); // ท่อ
       tank3d(x, 0.55, -0.55, 0.26, 2); tank3d(x, 0.55, 0.05, 0.22, 2); tank3d(x, 0.55, 0.6, 0.2, 2);
@@ -347,7 +364,7 @@
       x.fillStyle = '#333'; x.beginPath(); x.arc(-0.72, 0.05, 0.035, 0, 7); x.fill();
     },
     FACTORY(x, col) {
-      ground(x, 'concrete');
+      ground(x, 'concrete', 37);
       shadowed(x, () => { x.fillStyle = '#888'; x.fillRect(-0.86, -0.86, 1.2, 1.25); }, 6, 3, 4);
       for (let i = 0; i < 6; i++) { const y = -0.86 + i * 0.2083; x.fillStyle = lin(x, 0, y, 0, y + 0.2083, [[0, '#dadcdf'], [0.58, '#a6abb1'], [0.6, '#4f7493'], [1, '#8fb2cf']]); x.fillRect(-0.86, y, 1.2, 0.2083); }
       x.strokeStyle = 'rgba(0,0,0,0.4)'; x.lineWidth = 0.014; x.strokeRect(-0.86, -0.86, 1.2, 1.25);
@@ -358,7 +375,7 @@
       truck(x, 0.62, 0.38, 1.57, '#d8d8d0');
     },
     BARRACKS(x, col) {
-      ground(x, 'dirt');
+      ground(x, 'dirt', 41);
       x.fillStyle = '#c9bb96'; rr(x, 0.1, -0.85, 0.75, 0.75, 0.05); x.fill(); // ลานสวนสนาม
       x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 0.012; x.strokeRect(0.18, -0.77, 0.59, 0.59); x.beginPath(); x.arc(0.475, -0.475, 0.12, 0, 7); x.stroke();
       gable(x, -0.86, -0.82, 0.86, 0.26, '#5e7044'); gable(x, -0.86, -0.4, 0.86, 0.26, '#5e7044'); gable(x, -0.86, 0.02, 0.86, 0.26, '#5e7044');
@@ -368,7 +385,7 @@
       for (const [px, py] of [[0.62, 0.62], [0.5, 0.7], [0.72, 0.75]]) { x.fillStyle = '#3e4d2a'; x.beginPath(); x.arc(px, py, 0.07, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,0.15)'; x.beginPath(); x.arc(px - 0.02, py - 0.02, 0.03, 0, 7); x.fill(); }
     },
     ARMS(x, col, pal) {
-      ground(x, 'concrete');
+      ground(x, 'concrete', 53);
       shadowed(x, () => { x.fillStyle = '#777'; x.fillRect(-0.88, -0.88, 1.76, 0.82); }, 7, 3, 5);
       x.fillStyle = lin(x, 0, -0.88, 0, -0.06, [[0, '#c9ced3'], [0.5, '#a4abb2'], [0.5, '#858c93'], [1, '#6a7178']]); x.fillRect(-0.88, -0.88, 1.76, 0.82);
       x.strokeStyle = 'rgba(0,0,0,0.18)'; x.lineWidth = 0.01; for (let i = -0.84; i < 0.88; i += 0.08) { x.beginPath(); x.moveTo(i, -0.88); x.lineTo(i, -0.06); x.stroke(); }
@@ -378,7 +395,7 @@
       for (let i = 0; i < 3; i++) minitank(x, -0.58 + i * 0.5, 0.66, -Math.PI / 2, col, pal);
     },
     AIRBASE(x, col) {
-      ground(x, 'concrete');
+      ground(x, 'concrete', 67);
       x.save(); x.rotate(-0.35);
       x.fillStyle = '#55585b'; rr(x, -0.95, -0.14, 1.9, 0.28, 0.03); x.fill();
       x.strokeStyle = '#f0f0f0'; x.lineWidth = 0.02; x.setLineDash([0.08, 0.06]); x.beginPath(); x.moveTo(-0.85, 0); x.lineTo(0.85, 0); x.stroke(); x.setLineDash([]);
@@ -389,7 +406,7 @@
       x.fillStyle = rad(x, 0.62, 0.55, 0.16, [[0, '#ffffff'], [1, '#aeb4b9']], 0.57, 0.5); x.beginPath(); x.arc(0.62, 0.55, 0.16, 0, 7); x.fill(); // เรโดม
     },
     AIRFIELD(x, col) {
-      ground(x, 'concrete');
+      ground(x, 'concrete', 71);
       // รันเวย์ทแยง + เครื่องหมาย
       x.save(); x.rotate(-0.42);
       x.fillStyle = '#4a4d50'; rr(x, -1.3, -0.18, 2.6, 0.36, 0.02); x.fill();
@@ -411,7 +428,7 @@
       gable(x, -0.82, 0.4, 0.24, 0.24, '#9aa0a6'); x.fillStyle = '#4c7a96'; x.beginPath(); x.arc(-0.7, 0.52, 0.06, 0, 7); x.fill(); // หอบังคับการบิน
     },
     SILO(x, col, pal) {
-      ground(x, 'concrete');
+      ground(x, 'concrete', 83);
       x.fillStyle = '#8b8778'; x.beginPath(); x.ellipse(0, 0, 0.98, 0.86, 0, 0, 7); x.globalAlpha = 0.35; x.fill(); x.globalAlpha = 1; // คันดินกำบัง
       for (const [px, py] of [[-0.45, -0.45], [0.45, -0.45]]) {
         x.fillStyle = '#9fa1a3'; x.beginPath(); x.arc(px, py, 0.3, 0, 7); x.fill();
@@ -422,7 +439,7 @@
       x.save(); x.translate(0, 0.5); x.scale(1.1, 1.1); tel(x, col, pal); x.restore();
     },
     AA(x, col, pal) {
-      ground(x, 'dirt');
+      ground(x, 'dirt', 97);
       for (let a = 0; a < 18; a++) { const ang = (a / 18) * Math.PI * 2, px = Math.cos(ang) * 0.74, py = Math.sin(ang) * 0.74; x.fillStyle = rad(x, px, py, 0.16, [[0, '#e5d6ab'], [1, '#9b8758']], px - 0.05, py - 0.05); x.beginPath(); x.ellipse(px, py, 0.15, 0.11, ang + Math.PI / 2, 0, 7); x.fill(); } // กระสอบทราย
       x.fillStyle = '#6d6650'; x.beginPath(); x.arc(0, 0, 0.58, 0, 7); x.fill();
       // รถเรดาร์ (จานหมุนวาดแบบเคลื่อนไหวในตัววาดแผนที่)
