@@ -6,7 +6,9 @@ window.HOUSE3D = (() => {
   const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const hash = (a, b, c) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.92, metalness: 0 }, o || {}));
-  const add = (g, geo, mat, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  // โหมด kit: ทุกเมชติดป้ายชิ้น (TAG) เพื่อเรนเดอร์แยกเป็นสไปรต์ทีละชิ้น แล้วประกอบ/ทำลายตรงจุดในเกม
+  let TAG = 'base';
+  const add = (g, geo, mat, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.userData.tag = TAG; m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   // คานระหว่างสองจุด
   function beam(g, a, b, w, h, mat) { const d = new THREE.Vector3().subVectors(b, a), L = d.length(); const m = add(g, new THREE.BoxGeometry(w, h, L), mat); m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); return m; }
   // แผ่นสี่เหลี่ยมบาง (หลังคา) จาก 4 มุม
@@ -15,8 +17,9 @@ window.HOUSE3D = (() => {
     const v = [...p, ...p.map((q) => q.clone().sub(n))], f = [[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2], [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0]];
     const pos = []; for (const t of f) for (const i of t) pos.push(v[i].x, v[i].y, v[i].z);
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+    const m = new THREE.Mesh(geo, mat); m.userData.tag = TAG; m.castShadow = m.receiveShadow = true; g.add(m); return m;
   }
+  const own = (g, m) => { m.userData.tag = TAG; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
   const TYPES = {
     tile: { w: 8.5, d: 5.4, roof: 'gable', mat: 'tile', pitch: 35, plaster: 0xd6cab0, roofCol: 0x9a4a32, trim: 0xece8de, plinth: 0x77716a, ver: 0x7f9db0 },
     asb: { w: 9.0, d: 6.0, roof: 'hip', mat: 'slate', pitch: 28, plaster: 0xc8b89a, roofCol: 0x8f8e88, trim: 0xe4e0d4, plinth: 0x6d6a66, ver: 0x86a079 },
@@ -25,7 +28,8 @@ window.HOUSE3D = (() => {
   const VER = { W: 2.6, D: 2.0, H: 2.4, ov: 0.3, door: 3.6 };
   const verX = (T) => -T.w / 2 + VER.door;
   // hits: [{face:'z'|'x'|'roof', u: ระยะตามผนังจากมุมซ้าย (ม.), y: ความสูงจากพื้น (ม.) หรือ v (0-1 ตามแนวลาดหลังคา), r: รัศมี (ม.)}]
-  function build(type, seed, hits) {
+  function build(type, seed, hits, opt) {
+    opt = opt || {}; const KIT = !!opt.kit; TAG = 'base';
     const T = TYPES[type], r = rng(seed), g = new THREE.Group(), w = T.w, d = T.d, t = 0.38, P0 = 0.45, H = 2.8, top = P0 + H, CS = 0.25, NR = Math.round(H / CS), RH = H / NR, OV = 0.6;
     hits = hits || [];
     const mPlinth = M(T.plinth), mBrick = M(0xffffff), mPlaster = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), mTrim = M(T.trim), mGlass = M(0x24323c, { roughness: 0.15, metalness: 0.4 }), mWood = M(0x7a5a3c), mWood2 = M(0x5e4430), mRafter = M(0x6a4c32), mFloor = M(0x6e5440), mIn = M(0xb4a890), mRoof = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
@@ -64,6 +68,23 @@ window.HOUSE3D = (() => {
       const c = f.origin((i + 0.5) * f.len / f.nc, P0 + (j + 0.5) * RH), cw = f.len / f.nc;
       brickI.push({ c, f, cw }); skinI.push({ c, f, cw, i, j });
     }
+    if (KIT) { // ช่องละเมช ขยาย 3 ซม. ให้ซ้อนกันเล็กน้อย (ไม่มีรอยต่อตอนประกอบภาพ)
+      const B = 0.03;
+      for (const [k, f] of Object.entries(faces)) for (let i = 0; i < f.nc; i++) for (let j = 0; j < NR; j++) {
+        if (!f.cell[i][j] || f.isOpen(i, j)) continue;
+        TAG = k === 'z' || k === 'x' ? `w:${k}:${i}:${j}` : 'base';
+        const c = f.origin((i + 0.5) * f.len / f.nc, P0 + (j + 0.5) * RH), cw = f.len / f.nc, ax = f.along === 'x';
+        const bx = c.x - f.nrm[0] * 0.02, bz = c.z - f.nrm[2] * 0.02, bcol = new THREE.Color(0x9c5c42).multiplyScalar(0.85 + 0.3 * hash(bx * 40, c.y * 40, bz * 40));
+        add(g, ax ? new THREE.BoxGeometry(cw + B, RH + B, t - 0.04) : new THREE.BoxGeometry(t - 0.04, RH + B, cw + B), M(bcol.getHex()), bx, c.y, bz);
+        const yy = c.y - P0, nn = (hash(i, j, seed) - 0.5) * 0.06 - (yy < 0.4 ? (0.4 - yy) * 0.35 : 0) - (yy > H - 0.35 ? (yy - H + 0.35) * 0.5 : 0);
+        const sGeo = () => (ax ? new THREE.BoxGeometry(cw + B, RH + B, 0.035) : new THREE.BoxGeometry(0.035, RH + B, cw + B));
+        if (TAG !== 'base') TAG = `s:${k}:${i}:${j}`; // ปูนฉาบผิวนอกแยกชิ้น: โดนกระสุน/สะเก็ดแล้วกะเทาะ เห็นอิฐข้างใต้
+        add(g, sGeo(), new THREE.MeshStandardMaterial({ color: new THREE.Color(T.plaster).multiplyScalar(1 + nn), roughness: 0.95 }), c.x + f.nrm[0] * (t / 2 - 0.015), c.y, c.z + f.nrm[2] * (t / 2 - 0.015));
+        if (TAG !== 'base') TAG = `w:${k}:${i}:${j}`;
+        add(g, sGeo(), mIn, c.x - f.nrm[0] * (t / 2 - 0.015), c.y, c.z - f.nrm[2] * (t / 2 - 0.015));
+      }
+      TAG = 'base';
+    } else {
     const inst = (list, mk, mat, colorFn) => { if (!list.length) return; const im = new THREE.InstancedMesh(mk, mat, list.length); const m4 = new THREE.Matrix4(), col = new THREE.Color(); list.forEach((e, n) => { m4.makeTranslation(e.x, e.y, e.z); im.setMatrixAt(n, m4); if (colorFn) { colorFn(e, col); im.setColorAt(n, col); } }); im.castShadow = im.receiveShadow = true; g.add(im); };
     for (const along of ['x', 'z']) {
       const bl = brickI.filter((e) => e.f.along === along), sl = skinI.filter((e) => e.f.along === along), cw = bl.length ? bl[0].cw : CS;
@@ -74,26 +95,33 @@ window.HOUSE3D = (() => {
       // ผิวปูนด้านใน
       inst(sl.map((e) => ({ x: e.c.x - e.f.nrm[0] * (t / 2 - 0.015), y: e.c.y, z: e.c.z - e.f.nrm[2] * (t / 2 - 0.015) })), sGeo, mIn, null);
     }
+    }
     // ปูนฉาบหุ้มมุมบ้าน (ปลายผนังด้านยาวที่โผล่ออกด้านข้าง)
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const fz = sz > 0 ? faces.z : faces.mz, edge = sx > 0 ? fz.nc - 1 : 0; for (let j = 0; j < NR; j++) if (fz.cell[edge][j]) add(g, new THREE.BoxGeometry(0.036, RH + 0.004, t + 0.004), M(T.plaster), sx * (w / 2 + 0.002), P0 + (j + 0.5) * RH, sz * (d / 2 - t / 2)); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const fz = sz > 0 ? faces.z : faces.mz, edge = sx > 0 ? fz.nc - 1 : 0; for (let j = 0; j < NR; j++) if (fz.cell[edge][j]) { TAG = KIT && sz > 0 ? `s:z:${edge}:${j}` : 'base'; add(g, new THREE.BoxGeometry(0.036 + (KIT ? 0.01 : 0), RH + 0.004 + (KIT ? 0.03 : 0), t + 0.004), M(T.plaster), sx * (w / 2 + 0.002), P0 + (j + 0.5) * RH, sz * (d / 2 - t / 2)); } }
+    TAG = 'base';
     // หน้าต่าง/ประตู: วงกบ ขอบล่าง กระจก บานประตู (เฉพาะที่ยังไม่พัง)
-    for (const f of Object.values(faces)) for (const o of f.open) {
+    TAG = 'base';
+    const mkOpen = (fk, f, o, oi, broken) => {
+      const vis = KIT && (fk === 'z' || fk === 'x'), tF = vis ? (broken ? `ob:${fk}:${oi}` : `o:${fk}:${oi}`) : 'base', tG = vis ? `og:${fk}:${oi}` : 'base';
+      TAG = tF;
       const c = f.origin(o.u, P0 + (o.y0 + o.y1) / 2), hw = o.hw, hh = (o.y1 - o.y0) / 2, nx = f.nrm[0], nz = f.nrm[2], ax = f.along === 'x';
       const outer = new THREE.Vector3(c.x + nx * (t / 2 - 0.08), c.y, c.z + nz * (t / 2 - 0.08));
-      if (o.broken) { // กรอบหักห้อยอยู่บางส่วน + เศษกระจก
+      if (broken) { // กรอบหักห้อยอยู่บางส่วน + เศษกระจก
         add(g, RB(ax ? 0.08 : 0.06, hh * 1.2, ax ? 0.06 : 0.08, 0.01), mTrim, outer.x + (ax ? -hw + 0.04 : 0), outer.y - hh * 0.3, outer.z + (ax ? 0 : -hw + 0.04), 0, 0, ax ? 0.25 : 0);
-        continue;
+        return;
       }
       const fw = 0.07;
       for (const s of [-1, 1]) add(g, RB(ax ? fw : 0.12, hh * 2 + fw, ax ? 0.12 : fw, 0.01), mTrim, outer.x + (ax ? s * hw : 0), outer.y, outer.z + (ax ? 0 : s * hw));
       add(g, RB(ax ? hw * 2 + fw : 0.12, fw, ax ? 0.12 : hw * 2 + fw, 0.01), mTrim, outer.x, outer.y + hh, outer.z);
-      if (o.door) { add(g, RB(ax ? hw * 2 - 0.05 : 0.06, hh * 2 - 0.04, ax ? 0.06 : hw * 2 - 0.05, 0.01), mWood, outer.x - nx * 0.03, outer.y - 0.01, outer.z - nz * 0.03); add(g, new THREE.SphereGeometry(0.035, 8, 6), M(0xc9a050, { metalness: 0.6 }), outer.x + (ax ? hw * 0.6 : 0) + nx * 0.02, outer.y, outer.z + (ax ? 0 : hw * 0.6) + nz * 0.02); add(g, RB(ax ? hw * 2 + 0.4 : 0.5, 0.15, ax ? 0.5 : hw * 2 + 0.4, 0.02), mPlinth, c.x + nx * (t / 2 + 0.25), P0 - 0.08, c.z + nz * (t / 2 + 0.25)); continue; }
+      if (o.door) { TAG = tG; add(g, RB(ax ? hw * 2 - 0.05 : 0.06, hh * 2 - 0.04, ax ? 0.06 : hw * 2 - 0.05, 0.01), mWood, outer.x - nx * 0.03, outer.y - 0.01, outer.z - nz * 0.03); add(g, new THREE.SphereGeometry(0.035, 8, 6), M(0xc9a050, { metalness: 0.6 }), outer.x + (ax ? hw * 0.6 : 0) + nx * 0.02, outer.y, outer.z + (ax ? 0 : hw * 0.6) + nz * 0.02); TAG = vis ? 'front' : 'base'; add(g, RB(ax ? hw * 2 + 0.4 : 0.5, 0.15, ax ? 0.5 : hw * 2 + 0.4, 0.02), mPlinth, c.x + nx * (t / 2 + 0.25), P0 - 0.08, c.z + nz * (t / 2 + 0.25)); return; }
       add(g, RB(ax ? hw * 2 + fw : 0.12, fw, ax ? 0.12 : hw * 2 + fw, 0.01), mTrim, outer.x, outer.y - hh, outer.z);
-      add(g, RB(ax ? hw * 2 - 0.02 : 0.02, hh * 2 - 0.04, ax ? 0.02 : hw * 2 - 0.02, 0.003), mGlass, outer.x - nx * 0.03, outer.y, outer.z - nz * 0.03);
+      TAG = tG; add(g, RB(ax ? hw * 2 - 0.02 : 0.02, hh * 2 - 0.04, ax ? 0.02 : hw * 2 - 0.02, 0.003), mGlass, outer.x - nx * 0.03, outer.y, outer.z - nz * 0.03); TAG = tF;
       add(g, RB(ax ? 0.05 : 0.05, hh * 2, ax ? 0.05 : 0.05, 0.005), mTrim, outer.x, outer.y, outer.z); // เสากลาง
       add(g, RB(ax ? hw * 2 : 0.05, 0.05, ax ? 0.05 : hw * 2, 0.005), mTrim, outer.x, outer.y + hh * 0.3, outer.z);
       add(g, RB(ax ? hw * 2 + 0.2 : 0.22, 0.05, ax ? 0.22 : hw * 2 + 0.2, 0.01), M(0x9a968e), c.x + nx * (t / 2 + 0.04), P0 + o.y0 - 0.03, c.z + nz * (t / 2 + 0.04)); // ขอบล่างหน้าต่าง
-    }
+    };
+    for (const [fk, f] of Object.entries(faces)) f.open.forEach((o, oi) => { mkOpen(fk, f, o, oi, o.broken); if (KIT && (fk === 'z' || fk === 'x')) mkOpen(fk, f, o, oi, true); });
+    TAG = 'base';
     // ฐานยกพื้น (หินฉาบ) + พื้นไม้ภายใน + ผนังกั้นห้อง + เฟอร์นิเจอร์
     for (const [sx, sz, lx, lz] of [[0, d / 2, w + 0.1, 0.42], [0, -d / 2, w + 0.1, 0.42], [w / 2, 0, 0.42, d + 0.1], [-w / 2, 0, 0.42, d + 0.1]]) add(g, RB(lx, P0, lz, 0.03), mPlinth, sx - Math.sign(sx) * 0.16, P0 / 2, sz - Math.sign(sz) * 0.16);
     add(g, new THREE.BoxGeometry(w - 0.5, 0.06, d - 0.5), mFloor, 0, P0 - 0.03, 0);
@@ -112,7 +140,8 @@ window.HOUSE3D = (() => {
       const VW = VER.W, VD = VER.D, xc = verX(T), xL = xc - VW / 2, xR = xc + VW / 2, zW = d / 2, zF = d / 2 + VD, VT = P0 + VER.H, vov = VER.ov;
       const mPaint = M(T.ver), mPaint2 = M(new THREE.Color(T.ver).multiplyScalar(0.8).getHex()), mFrame = M(0xe0dccf), mVG = M(0x3c505e, { roughness: 0.06, metalness: 0.5 });
       const parts = [];
-      const P = (m, kind, front) => { parts.push({ m, kind, front }); return m; };
+      const P = (m, kind, front) => { if (KIT) m.userData.tag = `v:${parts.length}`; parts.push({ m, kind, front }); return m; };
+      TAG = 'vbase';
       // ฐานก่ออิฐฉาบ + พื้นไม้ + บันไดคอนกรีต 2 ขั้น (ขั้นละ 15 ซม.)
       add(g, RB(VW + 0.06, P0, 0.3, 0.02), mPlinth, xc, P0 / 2, zF - 0.15);
       for (const sx of [xL + 0.15, xR - 0.15]) add(g, RB(0.3, P0, VD, 0.02), mPlinth, sx, P0 / 2, zW + VD / 2);
@@ -164,20 +193,24 @@ window.HOUSE3D = (() => {
           for (let k = 0; k < n; k++) { const out = (r() - 0.35) * 1.6; extraDeb.push({ x: c.x + (r() - 0.5) * 0.5, z: zF + out, y: (out < 0 ? P0 : 0) + 0.02, col: p.kind === 'glass' ? 0x9db2bc : p.kind === 'post' ? 0xe0dccf : T.ver, flat: 1, s: p.kind === 'glass' ? 0.08 : 0.14 }); }
         }
       }
-      const collapsed = posts >= 1 || lost / nf > 0.5; // เสามุมหน้าหัก หรือผนังหน้าหายเกินครึ่ง → หลังคาระเบียงถล่ม
+      const collapsed = !!opt.vcol || posts >= 1 || lost / nf > 0.5; // เสามุมหน้าหัก หรือผนังหน้าหายเกินครึ่ง → หลังคาระเบียงถล่ม
       const vEY = VT + 0.16 - vov * tanP, vRY = vEY + (VW / 2 + vov) * tanP;
       if (collapsed) {
         for (const p of parts) if (p.kind !== 'glass' && p.m.parent && p.m.position.y > VT - 0.3) g.remove(p.m);
         for (let k = 0; k < 26; k++) extraDeb.push({ x: xc + (r() - 0.5) * VW, z: zW + r() * (VD + 1.2), y: P0 * (r() < 0.6 ? 1 : 0) + 0.04, col: k % 3 ? T.roofCol : 0x6a4c32, flat: 1, s: 0.2 + r() * 0.15 });
+        TAG = 'vcol';
         for (const sx of [-0.6, 0.15, 0.7]) beam(g, v3(xc + sx, VT - 0.2, zW + 0.1), v3(xc + sx + 0.2, P0 + 0.05, zF - 0.3 + r() * 0.4), 0.06, 0.14, mRafter);
       } else {
         // หน้าจั่วระเบียง ตีไม้แนวนอน + ช่องระบายอากาศ
         const sh = new THREE.Shape([new THREE.Vector2(xL, VT), new THREE.Vector2(xR, VT), new THREE.Vector2(xc, VT + 0.12 + (VW / 2) * tanP)]);
-        const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false }); gg.translate(0, 0, zF - 0.06); const gm = new THREE.Mesh(gg, mPaint); gm.castShadow = gm.receiveShadow = true; g.add(gm);
+        TAG = 'vg';
+        const gg = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false }); gg.translate(0, 0, zF - 0.06); own(g, new THREE.Mesh(gg, mPaint));
         for (let y = VT + 0.12; y < VT + (VW / 2) * tanP - 0.05; y += 0.12) { const hw = (VW / 2) * (1 - (y - VT) / ((VW / 2) * tanP)); add(g, new THREE.BoxGeometry(hw * 2 - 0.02, 0.008, 0.008), mPaint2, xc, y, zF - 0.015); }
         add(g, new THREE.BoxGeometry(0.22, 0.16, 0.02), M(0x2b2b2b), xc, VT + 0.36, zF - 0.01);
       }
-      return { xc, xL, xR, zW, zF, VT, vov, vEY, vRY, collapsed, VW };
+      TAG = 'base';
+      const vparts = parts.map((p, k) => ({ id: 'v:' + k, kind: p.kind, front: !!p.front, upper: p.kind !== 'glass' && p.m.position.y > VT - 0.3, corner: p.kind === 'post' && !!p.front }));
+      return { xc, xL, xR, zW, zF, VT, vov, vEY, vRY, collapsed, VW, VD, vparts };
     }
     // ---- หลังคา: ระนาบลาด แต่ละระนาบมีพิกัดของตัวเอง (a = ตามแนวชายคา, b = ขึ้นตามแนวลาด, ม.) ----
     const planes = [], hip = T.roof !== 'gable';
@@ -185,7 +218,7 @@ window.HOUSE3D = (() => {
       planes.push({ E: [v3(-w / 2 - OV, eY, d / 2 + OV), v3(w / 2 + OV, eY, d / 2 + OV)], R: [v3(-w / 2 - OV, rY, 0), v3(w / 2 + OV, rY, 0)], front: true, verge: [0, 1], pipe: 'zR' });
       planes.push({ E: [v3(w / 2 + OV, eY, -d / 2 - OV), v3(-w / 2 - OV, eY, -d / 2 - OV)], R: [v3(w / 2 + OV, rY, 0), v3(-w / 2 - OV, rY, 0)], verge: [0, 1], pipe: 'mzL' });
       // หน้าจั่วทึบ (ฉาบปูน)
-      for (const s of [-1, 1]) { const sh = new THREE.Shape([new THREE.Vector2(-d / 2, top), new THREE.Vector2(d / 2, top), new THREE.Vector2(0, rY - 0.15)]); const geo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); geo.rotateY(Math.PI / 2); geo.translate(s * w / 2 - (s > 0 ? t : 0), 0, 0); const m = new THREE.Mesh(geo, M(T.plaster)); m.castShadow = m.receiveShadow = true; g.add(m); }
+      TAG = KIT ? 'attic' : 'base'; for (const s of [-1, 1]) { const sh = new THREE.Shape([new THREE.Vector2(-d / 2, top), new THREE.Vector2(d / 2, top), new THREE.Vector2(0, rY - 0.15)]); const geo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); geo.rotateY(Math.PI / 2); geo.translate(s * w / 2 - (s > 0 ? t : 0), 0, 0); own(g, new THREE.Mesh(geo, M(T.plaster))); } TAG = 'base';
     } else {
       const hx = (w - d) / 2;
       planes.push({ E: [v3(-w / 2 - OV, eY, d / 2 + OV), v3(w / 2 + OV, eY, d / 2 + OV)], R: [v3(-hx, rY, 0), v3(hx, rY, 0)], front: true, hip: 1, pipe: 'zR' });
@@ -221,7 +254,7 @@ window.HOUSE3D = (() => {
       return b < 1.1 && wallTopGone(ux);
     };
     // หลังคาระเบียงส่วนที่อยู่ในผนังบ้าน (ใต้ชายคาบ้าน) ไม่ต้องมี; ตรงรอยต่อกับผนังมีแผ่นเหล็กปิดรอยต่อ
-    const inWall = (p) => p.z < d / 2 - 0.02 && p.y < top + 0.05;
+    const inWall = (p) => (p.z < d / 2 - 0.02 && p.y < top + 0.05) || (p.z < d / 2 + OV && p.y < eY + (d / 2 + OV - p.z) * tanP - 0.01); // ในผนัง หรืออยู่ใต้หลังคาบ้าน (มองไม่เห็น)
     const roofInst = [];
     const slateGeo = (pl, F, pi) => {
       // แผ่นกระเบื้องซีเมนต์ลอน 8 ลอน 1750×1130 มม. หนา 5.8 มม. ลอนกว้าง 150 สูง 40 มม. (GOST 30340)
@@ -229,6 +262,7 @@ window.HOUSE3D = (() => {
       const SW = 1.13, SL = 1.75, LAM = 0.15, A = 0.02, NX = 38, NY = 10, stS = SW - LAM, stT = SL - 0.15;
       const ORD = new THREE.Vector3().crossVectors(F.e, F.s).dot(F.n) > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       const pos = [], nor = [], col = [], c = new THREE.Color(), base = new THREE.Color(T.roofCol), moss = new THREE.Color(0x5d6747), lich = new THREE.Color(0xbdb48f), gone = new Set();
+      const buckets = new Map();
       const BS = [0]; for (let j = 1; j <= NY; j++) BS.push(0.035 + ((SL - 0.035) * (j - 1)) / (NY - 1));
       const nS = Math.ceil((F.lenE + 0.1) / stS), nT = Math.ceil((F.lenS + 0.1) / stT);
       for (let row = 0; row < nT; row++) for (let cl = 0; cl < nS; cl++) {
@@ -247,17 +281,24 @@ window.HOUSE3D = (() => {
           c.copy(base).multiplyScalar(sh * (j === 0 ? 0.62 : 1) * (0.95 + 0.05 * BS[j] / SL));
           if (mz > 0.86) c.lerp(moss, (mz - 0.86) * 1.2); if (lc > 0.965) c.lerp(lich, 0.3);
           const v = [grid[j * (NX + 1) + i], grid[j * (NX + 1) + i + 1], grid[(j + 1) * (NX + 1) + i + 1], grid[(j + 1) * (NX + 1) + i]];
-          for (const k of ORD) { pos.push(v[k].p.x, v[k].p.y, v[k].p.z); nor.push(v[k].q.x, v[k].q.y, v[k].q.z); col.push(c.r, c.g, c.b); }
+          if (pl.chunk) { // แบ่งชิ้นละ 0.5 ม. ซ้อนขอบ 4 ซม.
+            const kas = new Set([Math.floor((ca - 0.04) / 0.5), Math.floor((ca + 0.04) / 0.5)]), kbs = new Set([Math.floor((cb - 0.04) / 0.5), Math.floor((cb + 0.04) / 0.5)]);
+            for (const ka of kas) for (const kb of kbs) { const key = Math.max(0, ka) + ':' + Math.max(0, kb); let bk = buckets.get(key); if (!bk) buckets.set(key, (bk = { p: [], n: [], c: [] })); for (const k of ORD) { bk.p.push(v[k].p.x, v[k].p.y, v[k].p.z); bk.n.push(v[k].q.x, v[k].q.y, v[k].q.z); bk.c.push(c.r, c.g, c.b); } }
+          } else for (const k of ORD) { pos.push(v[k].p.x, v[k].p.y, v[k].p.z); nor.push(v[k].q.x, v[k].q.y, v[k].q.z); col.push(c.r, c.g, c.b); }
         }
       }
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; g.add(m);
+      const mk = (P3, N3, C3) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N3, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3)); own(g, new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }))); };
+      if (!pl.chunk) mk(pos, nor, col);
+      else for (const [key, b] of buckets) { TAG = pl.chunk + ':' + key; mk(b.p, b.n, b.c); }
       return gone;
     };
     const eaveGone = planes.map(() => new Set());
     const mMetal = M(0x9ca2a4, { metalness: 0.3, roughness: 0.5 }), mFascia = M(T.trim);
     planes.forEach((pl, pi) => {
-      const F = frame(pl), tile = T.mat === 'tile';
+      const F = frame(pl), tile = T.mat === 'tile', vis = !!pl.front || (hip && pi === 2);
+      pl.chunk = KIT ? (pl.ver ? `vr:${pi}` : vis ? `r:${pi}` : null) : null;
+      const grp = KIT ? (pl.ver ? 'v' : vis ? 'g' : 'base') : 'base';
+      TAG = KIT ? (pl.ver ? 'vatt' : 'attic') : 'base';
       const P = (u, v) => { const e = pl.E[0].clone().lerp(pl.E[1], u), rr = pl.R[0].clone().lerp(pl.R[1], u); return e.lerp(rr, v); };
       const lenE = F.lenE, lenS = F.lenS;
       // จันทันตั้งฉากชายคา (ด้านปั้นหยาเป็นจันทันพรางสั้นลงตามแนวตะเข้) + แป
@@ -273,25 +314,34 @@ window.HOUSE3D = (() => {
           if (pl.ver && inWall(F.W(ca, cb, 0))) continue;
           if (isGone(pl, F, ca, cb, pi)) { gone.add(Math.floor(ca / 0.5) + '|' + Math.floor(cb / 0.5)); continue; }
           const q = [P(u0, v0).add(v3(0, 0.035, 0)), P(u1, v0).add(v3(0, 0.035, 0)), P(u1, v1), P(u0, v1)];
+          if (pl.chunk) TAG = `${pl.chunk}:${Math.floor(ca / 0.5)}:${Math.floor(cb / 0.5)}`;
           const m = quad(g, q, mRoof.clone(), 0.025); m.material.color.setHex(T.roofCol).multiplyScalar(0.86 + 0.22 * hash(i, j, seed + pi * 7));
         }
-        beam(g, P(0, 1).add(v3(0, 0.05, 0)), P(1, 1).add(v3(0, 0.05, 0)), 0.22, 0.12, M(0x7e3a26));
+        if (pl.chunk) { const kt = Math.floor((lenS - 0.01) / 0.5), mR = M(0x7e3a26); for (let a = 0; a < lenE - 1e-6; a += 0.5) { TAG = `${pl.chunk}:${Math.round(a / 0.5)}:${kt}`; beam(g, P(a / lenE, 1).add(v3(0, 0.05, 0)), P(Math.min(1, (a + 0.52) / lenE), 1).add(v3(0, 0.05, 0)), 0.22, 0.12, mR); } TAG = KIT ? (pl.ver ? 'vatt' : 'attic') : 'base'; }
+        else beam(g, P(0, 1).add(v3(0, 0.05, 0)), P(1, 1).add(v3(0, 0.05, 0)), 0.22, 0.12, M(0x7e3a26));
       }
       for (const k of gone) { const [ga, gb] = k.split('|').map(Number); if (gb === 0 || gb === 1) for (let a = ga * 0.5; a < ga * 0.5 + 0.5; a += 0.25) eaveGone[pi].add(Math.floor(a / 0.25)); const cen = F.W(ga * 0.5 + 0.25, gb * 0.5 + 0.25, 0); for (let q = 0; q < 2; q++) roofInst.push({ debris: true, x: cen.x + (r() - 0.5) * 1.2, z: cen.z + (pl.front ? 1.2 + r() * 1.5 : 0), y: 0.05 }); }
       // ไม้ปิดปลายจันทัน (เชิงชาย) + ไม้ปั้นลมด้านจั่ว
       const keep = (a) => !eaveGone[pi].has(Math.floor(a / 0.25)) && !(pl.ver && F.W(a, 0, 0).z < d / 2 + OV + 0.04);
       const inVer = (a) => VR && !VR.collapsed && pl.front && Math.abs(F.W(a, 0, 0).x - VR.xc) < VR.VW / 2 + VR.vov + 0.05;
       const runsOf = (ok) => { const out = []; let s0 = null; for (let a = 0; a < lenE; a += 0.25) { const o = ok(a + 0.125); if (o && s0 === null) s0 = a; if (!o && s0 !== null) { out.push([s0, a]); s0 = null; } } if (s0 !== null) out.push([s0, lenE]); return out; };
-      for (const [a0, a1] of runsOf((a) => keep(a) && !inVer(a))) beam(g, F.W(a0, 0, -0.04).add(v3(0, -0.08, 0)), F.W(a1, 0, -0.04).add(v3(0, -0.08, 0)), 0.03, 0.18, mFascia);
+      TAG = grp === 'v' ? 'vatt' : 'base';
+      for (const [a0, a1] of runsOf((a) => keep(a) && !inVer(a))) {
+        if (grp === 'g') for (let a = a0; a < a1 - 1e-6; a += 0.25) { TAG = `g:${pi}:${Math.round(a / 0.25)}`; beam(g, F.W(a, 0, -0.04).add(v3(0, -0.08, 0)), F.W(Math.min(a1, a + 0.27), 0, -0.04).add(v3(0, -0.08, 0)), 0.03, 0.18, mFascia); }
+        else beam(g, F.W(a0, 0, -0.04).add(v3(0, -0.08, 0)), F.W(a1, 0, -0.04).add(v3(0, -0.08, 0)), 0.03, 0.18, mFascia);
+      }
+      TAG = grp === 'v' ? 'vatt' : grp === 'g' ? 'gv' : 'base';
       if (pl.ver) { const sinP = Math.sin((T.pitch * Math.PI) / 180), az = Math.abs(F.W(0, 0, 0).z - d / 2) / Math.abs(F.e.z); beam(g, F.W(az, 0, 0.05), F.W(az, Math.min(F.tMax(az), (top - 0.15 - VR.vEY) / sinP), 0.03), 0.04, 0.02, mMetal); }
       for (const vs of pl.verge || []) { const a = vs * lenE; beam(g, F.W(a, -0.02, -0.06), F.W(a, F.tMax(Math.min(lenE - 0.01, Math.max(0.01, a))), -0.06), 0.035, 0.2, mFascia); }
       // รางน้ำครึ่งวงกลม 125 มม. เหล็กชุบสังกะสี ขอแขวนทุก 0.9 ม. (ไม่มีรางตรงที่ชายคาพัง; ปลายที่ขาดห้อยลง)
       const out = F.s.clone().setY(0).normalize().negate();
       const gc = (a) => F.W(a, 0, 0).addScaledVector(out, 0.08).add(v3(0, -0.13, 0));
       const gk = (a) => keep(a) && !inVer(a);
+      const gT = (a) => (grp === 'v' ? `vgut:${pi}:${Math.floor(a / 0.25)}` : grp === 'g' ? `g:${pi}:${Math.floor(a / 0.25)}` : 'base');
       for (const [a0, a1] of runsOf(gk)) {
-        gutter(gc(a0), gc(a1));
-        for (let a = a0 + 0.3; a < a1; a += 0.9) beam(g, gc(a).add(v3(0, -0.06, 0)), F.W(a, 0, -0.05).add(v3(0, -0.12, 0)), 0.025, 0.006, mMetal);
+        if (grp !== 'base') for (let a = a0; a < a1 - 1e-6; a += 0.25) { TAG = gT(a + 0.01); gutter(gc(a), gc(Math.min(a1, a + 0.27))); }
+        else { TAG = 'base'; gutter(gc(a0), gc(a1)); }
+        for (let a = a0 + 0.3; a < a1; a += 0.9) { TAG = gT(a); beam(g, gc(a).add(v3(0, -0.06, 0)), F.W(a, 0, -0.05).add(v3(0, -0.12, 0)), 0.025, 0.006, mMetal); }
         for (const [ae, dir] of [[a0, -1], [a1, 1]]) if (ae > 0.01 && ae < lenE - 0.01 && eaveGone[pi].has(Math.floor((ae + dir * 0.125) / 0.25))) gutter(gc(ae), gc(ae).addScaledVector(F.e, dir * 0.45).add(v3(0, -0.5, 0)));
       }
       // ท่อน้ำทิ้ง ~90 มม.: คอห่าน → ตามผนัง → ปลายเฉียงออก
@@ -306,16 +356,27 @@ window.HOUSE3D = (() => {
           if (wall) { const ci = Math.max(0, Math.min(wall.nc - 1, Math.floor((wx + w / 2) / (w / wall.nc)))); let j = NR - 1; while (j >= 0 && wall.cell[ci][j]) j--; if (j >= 0) yb = P0 + (j + 1) * RH; }
           const p1 = gc(a).add(v3(0, -0.05, 0)), p2 = p1.clone().add(v3(0, -0.12, 0)), dh = Math.hypot(p2.x - wx, p2.z - wz), p3 = v3(wx, p2.y - dh * 0.9, wz), p4 = v3(wx, Math.min(yb, p3.y - 0.1), wz);
           const pts = [p1, p2, p3, p4]; if (yb <= 0.31) pts.push(v3(wx, 0.12, wz).addScaledVector(out, 0.25));
+          const pre = KIT && pl.pipe !== 'mzL' ? (pl.ver ? 'vp:' : 'p:') + pl.pipe : null;
+          if (pre) { // แบ่งท่อเป็นท่อน: คอห่าน / ท่อนตั้งละ 0.5 ม. / ปลายท่อ
+            TAG = pre + ':top'; pipe([p1, p2, p3], 0.045);
+            const ys = []; for (let y = p3.y; y > p4.y + 1e-3; y -= 0.5) ys.push(y); ys.push(p4.y);
+            for (let k = 0; k + 1 < ys.length; k++) { TAG = `${pre}:v${k}`; pipe([v3(wx, ys[k] + (k ? 0.02 : 0), wz), v3(wx, ys[k + 1] - 0.02, wz)], 0.045); }
+            if (pts.length > 4) { TAG = pre + ':shoe'; pipe([p4, pts[4]], 0.045); }
+            for (let y = p4.y + 0.4; y < p3.y - 0.2; y += 1.2) { TAG = `${pre}:v${Math.floor((p3.y - y) / 0.5)}`; add(g, new THREE.TorusGeometry(0.05, 0.008, 4, 12), mMetal, wx, y, wz, Math.PI / 2); }
+          } else {
+          TAG = 'base';
           pipe(pts, 0.045);
           for (let y = p4.y + 0.4; y < p3.y - 0.2; y += 1.2) add(g, new THREE.TorusGeometry(0.05, 0.008, 4, 12), mMetal, wx, y, wz, Math.PI / 2);
+          }
           if (yb > 0.31) { pipe([v3(wx, 0.05, wz).addScaledVector(out, 0.3), v3(wx + 1.1, 0.05, wz).addScaledVector(out, 0.7)], 0.045); }
         }
       }
     });
+    TAG = 'base';
     function gutter(p, q) {
       const R = 0.0625, sh = new THREE.Shape(); sh.absarc(0, 0, R, Math.PI, 2 * Math.PI, false); sh.absarc(0, 0, R - 0.006, 2 * Math.PI, Math.PI, true);
       const L = p.distanceTo(q); if (L < 0.05) return;
-      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false, curveSegments: 8 }), mMetal); m.position.copy(p); m.lookAt(q); m.castShadow = m.receiveShadow = true; g.add(m);
+      const m = own(g, new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false, curveSegments: 8 }), mMetal)); m.position.copy(p); m.lookAt(q);
       const bead = add(g, new THREE.CylinderGeometry(0.009, 0.009, L, 6), mMetal); bead.position.copy(p).add(q).multiplyScalar(0.5); bead.quaternion.setFromUnitVectors(v3(0, 1, 0), q.clone().sub(p).normalize()); bead.translateX(0); 
     }
     function pipe(pts, rad) {
@@ -329,28 +390,40 @@ window.HOUSE3D = (() => {
       for (const pl of planes) { addLine(pl.R[0], pl.R[1]); if (pl.hip) { addLine(pl.E[0], pl.R[0]); addLine(pl.E[1], pl.R[1]); } }
       const mCap = M(new THREE.Color(T.roofCol).multiplyScalar(0.92).getHex(), { side: THREE.DoubleSide });
       const frontF = frame(planes[0]);
+      const capTag = (p) => { if (!KIT) return 'base'; for (const pl of planes) { if (!pl.chunk) continue; const F = frame(pl), k = p.clone().sub(pl.E[0]), a = k.dot(F.e), b = k.dot(F.s); if (F.inside(a, b, 0.06)) return `${pl.chunk}:${Math.max(0, Math.floor(a / 0.5))}:${Math.max(0, Math.floor(Math.min(b, F.lenS - 0.01) / 0.5))}`; } return 'attic'; };
       for (const [a, b] of lines) {
         const L = a.distanceTo(b), n = Math.max(1, Math.round(L / 0.62)), ang = (T.pitch * Math.PI) / 180;
         for (let k = 0; k < n; k++) {
           const p = a.clone().lerp(b, (k + 0.5) / n), loc = p.clone().sub(planes[0].E[0]);
           if (isGone(planes[0], frontF, loc.dot(frontF.e), loc.dot(frontF.s), 0) && p.z > 0.05) continue;
+          TAG = capTag(p);
           const gr = new THREE.Group(); gr.position.copy(p).add(v3(0, 0.045 + 0.006 * (k % 2), 0)); g.add(gr); gr.lookAt(b.clone().add(v3(0, 0.045, 0)));
-          for (const sd of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.012, L / n + 0.08), mCap); m.position.set(sd * 0.085, -0.03, 0); m.rotation.z = -sd * ang; m.castShadow = m.receiveShadow = true; gr.add(m); }
-          const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, L / n + 0.08, 8, 1, false, 0, Math.PI), mCap); top.rotation.x = Math.PI / 2; top.rotation.y = Math.PI / 2; top.position.y = -0.008; gr.add(top);
+          for (const sd of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.012, L / n + 0.08), mCap); m.position.set(sd * 0.085, -0.03, 0); m.rotation.z = -sd * ang; own(gr, m); }
+          const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, L / n + 0.08, 8, 1, false, 0, Math.PI), mCap); top.rotation.x = Math.PI / 2; top.rotation.y = Math.PI / 2; top.position.y = -0.008; own(gr, top);
         }
       }
     }
-    // เพดาน (เห็นผ่านรูหลังคาใหญ่)
-    add(g, new THREE.BoxGeometry(w - 0.1, 0.06, d - 0.1), M(0x8a7a62), 0, top + 0.03, 0).visible = roofHits.length > 0;
+    TAG = 'base';
+    // เพดาน (เห็นผ่านรูหลังคาใหญ่) — โหมด kit แบ่งเป็นแผ่นละ ~1 ม. พังได้ทีละแผ่น
+    if (KIT) { const cw = w - 0.1, cd = d - 0.1, nx = Math.ceil(cw), nz = Math.ceil(cd), mC = M(0x8a7a62); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { TAG = `c:${i}:${j}`; add(g, new THREE.BoxGeometry(cw / nx + 0.04, 0.06, cd / nz + 0.04), mC, -cw / 2 + (i + 0.5) * cw / nx, top + 0.03, -cd / 2 + (j + 0.5) * cd / nz); } }
+    else add(g, new THREE.BoxGeometry(w - 0.1, 0.06, d - 0.1), M(0x8a7a62), 0, top + 0.03, 0).visible = roofHits.length > 0;
     // ปล่องไฟ
+    TAG = KIT ? 'attic' : 'base';
     add(g, RB(0.55, 1.6, 0.55, 0.02), M(0xa06a50), w * 0.18, rY - 0.2, -0.6); add(g, RB(0.7, 0.1, 0.7, 0.02), M(0x8a5a44), w * 0.18, rY + 0.62, -0.6);
     // เศษซาก: อิฐ/ปูนใต้รู ทั้งนอกและในบ้าน + กระเบื้องหล่น
+    TAG = opt.vcol ? 'vcol' : 'base';
     const deb = [];
     for (const f of [faces.z, faces.x]) for (let i = 0; i < f.nc; i++) for (let n = 0; n < Math.min(12, f.lost[i]); n++) { const out = (r() < 0.65 ? 1 : -1) * (0.2 + r() * 1.3), b = f.origin((i + r()) * f.len / f.nc, 0); deb.push({ x: b.x + f.nrm[0] * out, z: b.z + f.nrm[2] * out, y: 0.04 + r() * 0.12 * (1 - Math.abs(out) / 1.5), col: r() < 0.55 ? T.plaster : 0x9c5c42 }); }
     for (const e of roofInst) if (e.debris) deb.push({ x: e.x, z: e.z, y: 0.03, col: T.roofCol, flat: T.mat === 'tile' ? 1 : 2, s: T.mat === 'tile' ? 0 : 0.18 + r() * 0.12 });
     deb.push(...extraDeb);
     for (const e of deb) { const s = e.s || (e.flat ? 0.25 : 0.08 + r() * 0.16); const geo = new THREE.DodecahedronGeometry(s, 0); geo.scale(1, e.flat === 2 ? 0.05 : e.flat ? 0.15 : 0.6, e.flat === 2 ? 0.7 : 1); add(g, geo, M(e.col), e.x, e.y, e.z, r(), r(), r()); }
+    TAG = 'base';
     g.userData = { w, d, top, rY };
+    if (KIT) g.userData.kit = {
+      type, seed, w, d, t, P0, H, RH, NR, top, OV, eY, rY, tanP, cs: CS,
+      faces: Object.fromEntries(['z', 'x'].map((k) => [k, { nc: faces[k].nc, len: faces[k].len, open: faces[k].open.map((o) => ({ u: o.u, hw: o.hw, y0: o.y0, y1: o.y1, door: o.door ? 1 : 0 })) }])),
+      ver: VR ? { xc: VR.xc, xL: VR.xL, xR: VR.xR, zW: VR.zW, zF: VR.zF, VT: VR.VT, VW: VR.VW, parts: VR.vparts } : null,
+    };
     return g;
   }
   function hitPoint(type, h) {
