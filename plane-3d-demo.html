@@ -180,12 +180,12 @@ const shadow=new T.Mesh(new T.CircleGeometry(7,20),new T.MeshBasicMaterial({colo
 // Aim control: the finger moves an aim direction (the camera turns with it); the jet flies itself toward the aim.
 const p=V(0,0,0),v=V(0,0,0),q=new T.Quaternion(),camQ=new T.Quaternion(),sideQ=new T.Quaternion(),A=V(0,0,-1);
 let thr=0.7,score=0,inCobra=false,crashT=0,fb=null,playing=false,aYaw=0,aPitch=0;
-function reset(){p.set(0,180,200);v.set(0,0,-85);q.identity();camQ.identity();sideQ.identity();aYaw=0;aPitch=0;fb=null;crashT=0;score=0;thr=0.7;showThr();trails.forEach(t=>t.init=false)}
+function reset(){p.set(0,180,200);v.set(0,0,-85);q.identity();camQ.identity();sideQ.identity();aYaw=0;aPitch=0;rR=rP=rY=0;fb=null;crashT=0;score=0;thr=0.7;showThr();trails.forEach(t=>t.init=false)}
 
 // ---------- input: drag anywhere to aim ----------
 let pid=null,lx=0,ly=0;const keys={};
 cv.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;cv.setPointerCapture(pid);const pp=P(e);lx=pp.x;ly=pp.y});
-cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid||!playing||crashT>0)return;const pp=P(e),k=2.4/SH;
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid||!playing||crashT>0)return;const pp=P(e),k=1.7/SH;
   aYaw-=(pp.x-lx)*k;aPitch=Math.max(-1.35,Math.min(1.35,aPitch-(pp.y-ly)*k));lx=pp.x;ly=pp.y});
 const up=e=>{if(e.pointerId===pid)pid=null};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -217,7 +217,7 @@ function pickCam(first){const pool=CAMS.filter(c=>c[0]!==view||first);let tot=po
 const G=9.8,STALL=48,AX=V(1,0,0),AY=V(0,1,0),AZ=V(0,0,1),dq=new T.Quaternion(),tq=new T.Quaternion(),qi=new T.Quaternion(),M=new T.Matrix4(),O=V(0,0,0),UP=V(0,1,0);
 const tl=V(0,0,0),wl=V(0,0,0);
 const cl=(x,a,b)=>Math.max(a,Math.min(b,x));
-let offAim=0;
+let offAim=0,rR=0,rP=0,rY=0;
 function banner(t,s,ms){$('bTxt').textContent=t;$('bSub').textContent=s;$('banner').classList.add('on');if(ms)setTimeout(()=>$('banner').classList.remove('on'),ms)}
 function step(dt){
   if(crashT>0){crashT-=dt;if(crashT<=0){reset();pickCam(true)}return}
@@ -231,12 +231,15 @@ function step(dt){
   const levelErr=Math.atan2(wl.x,wl.y);
   const aimErr=offAim<0.8?Math.atan2(tl.x,Math.abs(tl.y)+0.02):Math.atan2(tl.x,tl.y);
   const bl=cl(offAim/0.17,0,1),rollErr=levelErr+(aimErr-levelErr)*bl;
-  const rollRate=cl(rollErr*6,-5,5);
-  const pitchRate=cl(Math.atan2(tl.y,-tl.z)*4.5,-1.3,2.6);
-  const yawRate=cl(Math.atan2(tl.x,-tl.z)*1.2,-0.5,0.5);
-  dq.setFromAxisAngle(AZ,-rollRate*dt);q.multiply(dq);
-  dq.setFromAxisAngle(AX,pitchRate*dt);q.multiply(dq);
-  dq.setFromAxisAngle(AY,-yawRate*dt);q.multiply(dq);q.normalize();
+  // commanded rates, gentle and limited like a real jet
+  const cR=cl(rollErr*3.2,-2.6,2.6);
+  const cP=cl(Math.atan2(tl.y,-tl.z)*2.4,-0.7,1.35);
+  const cY=cl(Math.atan2(tl.x,-tl.z)*0.6,-0.18,0.18);
+  // the airframe has inertia: rates build up and die down smoothly
+  const ki=1-Math.exp(-3.5*dt);rR+=(cR-rR)*ki;rP+=(cP-rP)*ki;rY+=(cY-rY)*ki;
+  dq.setFromAxisAngle(AZ,-rR*dt);q.multiply(dq);
+  dq.setFromAxisAngle(AX,rP*dt);q.multiply(dq);
+  dq.setFromAxisAngle(AY,-rY*dt);q.multiply(dq);q.normalize();
   const f=V(0,0,-1).applyQuaternion(q),upv=V(0,1,0).applyQuaternion(q);
   let sp=v.length();if(sp<1){v.copy(f);sp=1}
   const vd=v.clone().divideScalar(sp),aoa=vd.angleTo(f);
@@ -264,7 +267,7 @@ const off=V(0,0,0),pr=V(0,0,0);
 function camera(dt){
   if(!playing)A.set(0,0,-1);
   // the camera looks where the player aims, horizon kept level
-  M.lookAt(O,A,UP);tq.setFromRotationMatrix(M);camQ.slerp(tq,1-Math.exp(-18*dt));
+  M.lookAt(O,A,UP);tq.setFromRotationMatrix(M);camQ.slerp(tq,1-Math.exp(-6*dt));
   sideQ.slerp(q,1-Math.exp(-5*dt));
   plane.userData.canopy.visible=view!=='cockpit';
   $('cross').style.display=view==='cockpit'?'block':'none';
