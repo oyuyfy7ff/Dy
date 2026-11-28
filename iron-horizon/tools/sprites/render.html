@@ -1,0 +1,38 @@
+<!doctype html><html><body style="margin:0;background:#0000">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { WEAPONS } from './weapons.js';
+const PXM = 16 / Math.SQRT1_2; // พิกเซลต่อเมตรบนระนาบภาพ (ตรงกับฉาก iso 2:1)
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const V = new THREE.Vector3(0.612, 0.5, 0.612).normalize(); // ทิศไปกล้อง (แกน three: y = ขึ้น)
+const Lw = new THREE.Vector3(-0.62, 0.72, -0.32).normalize(); // แสงจากซ้ายบน
+scene.add(new THREE.HemisphereLight(0xeef2ff, 0x8a7a60, 1.5));
+const sun = new THREE.DirectionalLight(0xfff3dd, 2.2); sun.position.copy(Lw).multiplyScalar(10); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.1, far: 30 }); sun.shadow.radius = 3; sun.shadow.bias = -0.0005;
+scene.add(sun); scene.add(sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.38 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50); scene.add(cam);
+
+// อาวุธ: แปลงชิ้นส่วน (x หน้า, y ซ้าย, z ขึ้น) เป็นเมช three (x, z, -y)
+function weaponMesh(kind) {
+  const g = new THREE.Group();
+  for (const p of WEAPONS[kind].parts()) {
+    const pos = [];
+    for (const f of p.faces) for (let i = 1; i + 1 < f.length; i++) for (const v of [f[0], f[i], f[i + 1]]) pos.push(v[0], v[2], -v[1]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const col = new THREE.Color(); if (Array.isArray(p.col)) col.setRGB(p.col[0] / 255, p.col[1] / 255, p.col[2] / 255, THREE.SRGBColorSpace); else col.set(p.col);
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.25, side: THREE.DoubleSide, flatShading: true }));
+    m.castShadow = true; g.add(m);
+  }
+  return g;
+}
+const gltf = await new GLTFLoader().loadAsync('./soldier-swat.glb');
+window.READY = true; window.T = { SkeletonUtils, THREE, gltf, scene, renderer, cam, weaponMesh, PXM, V, sun };
+</script></body></html>
