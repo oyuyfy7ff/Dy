@@ -303,8 +303,11 @@ window.HOUSE3D = (() => {
       const lenE = F.lenE, lenS = F.lenS;
       // จันทันตั้งฉากชายคา (ด้านปั้นหยาเป็นจันทันพรางสั้นลงตามแนวตะเข้) + แป
       const nr = Math.round(lenE / 0.6);
-      for (let k = 0; k <= nr; k++) { const a = Math.min(lenE - 0.03, Math.max(0.03, (k / nr) * lenE)), tm = F.tMax(a); if (tm > 0.1) beam(g, F.W(a, 0.02, -0.14), F.W(a, tm, -0.14), 0.06, 0.14, mRafter); }
-      for (let k = 1; k < 4; k++) { const b = (lenS * k) / 4, sr = F.sRange(b); if (sr && sr[1] - sr[0] > 0.2) beam(g, F.W(sr[0], b, tile ? -0.03 : -0.065), F.W(sr[1], b, tile ? -0.03 : -0.065), 0.05, 0.05, mRafter); }
+      // ระเบียง: ตัดจันทัน/แปส่วนที่มุดเข้าใต้หลังคาบ้าน (มองไม่เห็น และถ้าวาดเป็นชิ้นจะโผล่ทับหลังคา)
+      const vis2 = (a, b) => !pl.ver || !inWall(F.W(a, b, -0.14));
+      const clipB = (a, tm) => { if (!pl.ver) return tm; if (!vis2(a, 0.02)) return 0; let lo = 0.02, hi = tm; if (vis2(a, tm)) return tm; for (let q = 0; q < 24; q++) { const md = (lo + hi) / 2; if (vis2(a, md)) lo = md; else hi = md; } return lo; };
+      for (let k = 0; k <= nr; k++) { const a = Math.min(lenE - 0.03, Math.max(0.03, (k / nr) * lenE)), tm = clipB(a, F.tMax(a)); if (tm > 0.1) beam(g, F.W(a, 0.02, -0.14), F.W(a, tm, -0.14), 0.06, 0.14, mRafter); }
+      for (let k = 1; k < 4; k++) { const b = (lenS * k) / 4; let sr = F.sRange(b); if (sr && pl.ver) { let a0 = sr[0], a1 = sr[1]; while (a0 < a1 && !vis2(a0, b)) a0 += 0.05; while (a1 > a0 && !vis2(a1, b)) a1 -= 0.05; sr = [a0, a1]; } if (sr && sr[1] - sr[0] > 0.2) beam(g, F.W(sr[0], b, tile ? -0.03 : -0.065), F.W(sr[1], b, tile ? -0.03 : -0.065), 0.05, 0.05, mRafter); }
       let gone;
       if (!tile) gone = slateGeo(pl, F, pi);
       else {

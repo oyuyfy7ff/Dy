@@ -77,16 +77,17 @@ h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px;color:var(-
     c = b.getContext('2d'); grass(c, b.width, b.height); HR.draw(c, R[type], HD.create(R[type].kit, 3), b.width / 2 + 10, b.height * 0.66);
   }
   // ---------- ตัวอย่าง ----------
-  const C = (type, id) => KIT.types[type].chunks.find((c) => c.id === id).c;
+  // จุดกลางของช่องผนัง (คำนวณจากผัง ใช้ได้แม้ตรงนั้นเป็นหน้าต่าง)
+  const C = (type, id) => { const m = KIT.types[type].meta, [, f, i, j] = id.split(':'), F = m.faces[f], cs = F.len / F.nc, y = m.P0 + (+j + 0.5) * m.RH; return f === 'z' ? [-m.w / 2 + (+i + 0.5) * cs, y, m.d / 2] : [m.w / 2, y, -m.d / 2 + m.t + (+i + 0.5) * cs]; };
   const demos = [
-    ['asb', 'ปืนเล็กกราดผนังหน้า 60 นัด', 'ปูนฉาบกะเทาะเป็นจุดๆ เห็นอิฐ ผนังไม่ทะลุ', (S, t) => { let s = 9; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let n = 0; n < 60; n++) { const i = 18 + Math.floor(r() * 16), j = 2 + Math.floor(r() * 8), id = `w:z:${i}:${j}`; if (S.byId.has(id)) HD.hit(S, { p: C(t, id), kind: 'bullet' }); } }],
+    ['asb', 'ปืนเล็กกราดผนังหน้า 60 นัด', 'ปูนฉาบกะเทาะเป็นจุดๆ เห็นอิฐ ผนังไม่ทะลุ', (S, t) => { let s = 9; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let n = 0; n < 60; n++) { const i = 18 + Math.floor(r() * 16), j = 2 + Math.floor(r() * 8), id = `w:z:${i}:${j}`; HD.hit(S, { p: C(t, id), kind: 'bullet' }); } }],
     ['asb', 'RPG-7 โดนผนังข้าง', 'รูเล็กขอบขรุขระ ปูนกะเทาะรอบรู กระจกหน้าต่างข้างแตก', (S, t) => HD.hit(S, { p: C(t, 'w:x:6:5'), kind: 'heat' })],
     ['tile', 'รถถัง 120 มม. 3 นัดเรียงกัน', 'ผนังหน้าเป็นรูใหญ่ ผนังด้านบนถล่มเป็นขั้นบันได ชายคาร่วงตาม รางน้ำหลุด', (S, t) => { for (const i of [21, 25, 29]) HD.hit(S, { p: C(t, `w:z:${i}:5`), kind: 'he120' }); }],
     ['asb', 'ปืนใหญ่ 155 มม. ลงหลังคา', 'หลังคา+ฝ้าเป็นรูกว้าง เห็นห้องข้างใน กระจกแตกทั้งหลัง รอยสะเก็ดทั่วผนัง', (S, t) => { const k = KIT.types[t].chunks.find((c) => c.id.startsWith('r:0:12:3')); HD.hit(S, { p: k.c, kind: 'he155' }); }],
     ['asb', 'RPG-7 โดนประตูระเบียง', 'กระจก/ไม้รอบจุดแตก หลังคาระเบียงยังอยู่', (S, t) => { const v = KIT.types[t].meta.ver; HD.hit(S, { p: [v.xc, 1.7, v.zF], kind: 'heat' }); }],
     ['asb', 'รถถัง 120 มม. โดนเสามุมระเบียง', 'เสามุมหัก หลังคาระเบียงถล่มลงมา', (S, t) => { const v = KIT.types[t].meta.ver; HD.hit(S, { p: [v.xR, 1.6, v.zF], kind: 'he120' }); }],
     ['tile', 'ปืนใหญ่ 155 มม. ตกหน้าบ้าน 2 ม.', 'ระเบิดบนพื้น: ผนังโดนแรงอัด+สะเก็ด กระจกแตก ระเบียงพัง', (S, t) => { const m = KIT.types[t].meta; HD.hit(S, { p: [1.5, 0.3, m.d / 2 + 2], kind: 'he155' }); }],
-    ['tile', 'ถล่มหลายนัด', 'รถถัง 4 นัด + ปืนใหญ่ 1 นัด', (S, t) => { for (const id of ['w:z:12:4', 'w:z:16:6', 'w:x:5:4', 'w:x:12:6']) if (S.byId.has(id)) HD.hit(S, { p: C(t, id), kind: 'he120' }); const k = KIT.types[t].chunks.find((c) => c.id.startsWith('r:0:6:4')); if (k) HD.hit(S, { p: k.c, kind: 'he155' }); }],
+    ['tile', 'ถล่มหลายนัด', 'รถถัง 4 นัด + ปืนใหญ่ 1 นัด', (S, t) => { for (const id of ['w:z:12:4', 'w:z:16:6', 'w:x:5:4', 'w:x:12:6']) HD.hit(S, { p: C(t, id), kind: 'he120' }); const k = KIT.types[t].chunks.find((c) => c.id.startsWith('r:0:6:4')); if (k) HD.hit(S, { p: k.c, kind: 'he155' }); }],
   ];
   for (const [type, name, note, fn] of demos) { const S = HD.create(R[type].kit, 3); fn(S, type); paint(card(document.getElementById('demo'), 360, 300, NAME[type] + ': ' + name, note), type, S, true); }
   window.__ready = true;

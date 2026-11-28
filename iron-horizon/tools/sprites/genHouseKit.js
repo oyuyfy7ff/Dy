@@ -43,7 +43,7 @@ module.exports = { out: 'housekit.json', fn: async () => {
     NATURE.show([{ g }]);
     const byTag = kitOf(g), all = new Set(byTag.keys()), items = [];
     // ภาพอ้างอิงทั้งหลัง (เทียบกับภาพที่ประกอบจากชิ้น) + เงาบนพื้น
-    const full = NATURE.render(1, SIZE, CEN), fullC = cropOf(full);
+    NATURE.show([{ g: HOUSE3D.build(type, 3, []) }]); const fullC = cropOf(NATURE.render(1, SIZE, CEN)); NATURE.show([{ g }]); // ภาพอ้างอิง: โมเดลปกติทั้งหลัง
     const sh = renderTags(byTag, new Set(), true); if (sh) items.push({ id: 'shadow', c: [0, 0, 0], ...sh });
     for (const tag of all) { const r = renderTags(byTag, new Set([tag]), false); if (r) items.push({ id: tag, c: centerOf(byTag.get(tag)), ...r }); }
     // ระเบียงถล่ม (ซากหลังคา/จันทันพาดลงพื้น)

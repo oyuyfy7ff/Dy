@@ -86,7 +86,7 @@
       if (!S.alive.get(c.id)) continue;
       const id = c.id, pre = id.split(':')[0], d = dist(c.c, p), jit = 0.75 + 0.5 * hash(c.c[0] * 31, c.c[1] * 31, c.c[2] * 31 + S.seed);
       if (pre === 'r' || pre === 'vr') {
-        if (W.r > 0 && d < W.r * 1.1 * jit && kill(id)) { const out = pre === 'r' && id.split(':')[1] === '2' ? [1, 0] : [0, 1]; for (let q = 0; q < 2; q++) S.debris.push({ k: m.type === 'tile' ? 'tile' : 'slate', x: c.c[0] + out[0] * (0.8 + r() * 1.6) + (r() - 0.5) * 0.8, y: 0, z: c.c[2] + out[1] * (0.8 + r() * 1.6) + (r() - 0.5) * 0.8, n: q }); }
+        if (W.r > 0 && d < W.r * 1.1 * jit && kill(id)) { const out = pre === 'r' && id.split(':')[1] === '2' ? [1, 0] : [0, 1]; for (let q = 0; q < (m.type === 'tile' ? 2 : 1); q++) S.debris.push({ k: m.type === 'tile' ? 'tile' : 'slate', x: c.c[0] + out[0] * (0.8 + r() * 1.6) + (r() - 0.5) * 0.8, y: 0, z: c.c[2] + out[1] * (0.8 + r() * 1.6) + (r() - 0.5) * 0.8, n: q }); }
       } else if (pre === 'c') { if (W.r > 0 && d < W.r * 0.9 * jit && kill(id)) for (let q = 0; q < 2; q++) S.debris.push({ k: 'ceil', x: c.c[0] + (r() - 0.5) * 0.8, y: m.P0, z: c.c[2] + (r() - 0.5) * 0.8 }); }
       else if (pre === 'g' || pre === 'vgut' || pre === 'p' || pre === 'vp') { if (W.r > 0 && d < W.r * jit) kill(id); }
       else if (pre === 'v') {

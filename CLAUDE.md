@@ -33,6 +33,11 @@
 - เครดิตโมเดลภายนอก: `iron-horizon/assets/models/CREDITS.md` (ต้องเป็น CC0 หรือสัญญาที่ใช้ในเกมได้ ห้ามโมเดลจากเกมอื่น/Mixamo)
 - ผู้ใช้ติไว้แล้วและแก้แล้ว: ทหารเหลี่ยม/ดำเกินไป, ปืนเหมือนกันหมด, ลำกล้องรถถังทะลุ, ต้นไม้ผอม/ไม่เข้ากับบ้าน
 - แก้แล้ว (รอตรวจ): หลังคาแผ่นลอนทำใหม่ตามแผ่นจริง, เพิ่มระเบียงกระจก/รางน้ำ/ท่อน้ำทิ้ง/รั้วไม้ระแนง (การ์ด 31–37, 41, 46–48)
+- **ระบบบ้านพังตรงจุด (รอตรวจ):** `review/HouseDamageReview.html` (แตะยิงได้) — บ้านเรนเดอร์แยกเป็นชิ้น ~1,400–1,500 ชิ้น/หลัง
+  (ช่องผนัง 25 ซม. แยกอิฐกับปูนฉาบผิวนอก, หลังคา 0.5 ม., ฝ้า, ราง, ท่อ, ชิ้นระเบียง) → `assets/sprites/housekit.json`
+  ตรรกะความเสียหาย `src/house_damage.js` (IH.HouseDamage: create/hit/visible, คำนวณซ้ำได้ผลเดิม) + ตัววาด `src/house_render.js` (IH.HouseRender: load/draw/pick)
+  สร้างใหม่: `node go.js ./genHouseKit.js` แล้ว `python3 tools/build_house_review.py`
+- ผู้ใช้เคยขอ "ทำให้เหมือนเกมต้นฉบับ (Defilade) ที่สุด" → ตอบไปแล้วว่าทำได้แค่แนว/ระบบเกม ไม่ลอกหน้าตา
 - ที่ยังค้าง: ยังไม่ได้ใส่ภาพชุดนี้ลง `proto/Skirmish.html`
 
 หน้าตรวจเก่า (แทนที่ด้วยข้างบนแล้ว): `review/IsoReview.html`, `review/ProtoModelReview.html` (ภาพแบบร่างที่ใช้ในต้นแบบตอนนี้)
@@ -86,11 +91,15 @@ iron-horizon/
   src/render.js                วาดแผนที่ (เลเยอร์ซ้อน, LOD: ซูมไกล=เหรียญ ซูมใกล้=โมเดล)
   src/ui.js, src/icons.js      HUD/แผงเมนู, ไอคอน SVG
   src/main.js                  ลูปเกม หน้าเริ่ม บันทึกอัตโนมัติ
+  src/house_damage.js          (แนวใหม่) ตรรกะบ้านพังตรงจุด IH.HouseDamage
+  src/house_render.js          (แนวใหม่) วาดบ้านจากชิ้นสไปรต์ + หาชิ้นที่แตะโดน IH.HouseRender
+  assets/sprites/housekit.json ชิ้นสไปรต์บ้าน 2 แบบ + เศษซาก (จาก tools/sprites/genHouseKit.js)
   assets/fonts/                Kanit woff2 + OFL
   tools/build_offline.py       รวมทุกอย่างเป็น dist/IronHorizon.html (ฝังฟอนต์ base64)
   review/gallery.html          แกลเลอรีตรวจโมเดลแนวเก่า (→ build เป็น review/ModelReview.html)
   review/IsoReview.html        หน้าตรวจงานภาพแนวใหม่รุ่นแรก (เลิกใช้แล้ว)
   review/ClassicArtReview.html หน้าตรวจงานภาพชุดใหม่ (3 มิติเรนเดอร์เป็นสไปรต์) — ตัวหลักตอนนี้
+  review/HouseDamageReview.html หน้าตรวจบ้านพังตรงจุด แตะยิงได้ (สร้างด้วย tools/build_house_review.py จาก house_damage_review.src.html)
   review/ProtoModelReview.html หน้าตรวจภาพแบบร่างของต้นแบบ (สร้างด้วย tools/build_proto_review.py)
   proto/Skirmish.html          ต้นแบบเกมแนวใหม่ เล่นได้ (ไฟล์เดียว)
   docs/realism.md              มาตรฐานความสมจริง: ขนาด/โครงสร้างของจริง + แหล่งอ้างอิง (อ่านก่อนทำโมเดลทุกครั้ง)

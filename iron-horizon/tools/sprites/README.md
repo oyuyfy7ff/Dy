@@ -12,6 +12,7 @@
 | `house3d.js` | บ้านผนังช่อง 25 ซม. พังตรงจุดที่โดน (`hits`) + ผนังถล่ม + ชายคาร่วง |
 | `fort.js` | สนามเพลาะ (พื้นล่องหนบังส่วนใต้ดิน), กระสอบทราย, หลุมระเบิด, กำแพงหินแห้ง |
 | `nature.js` | ต้นไม้/พุ่ม/หิน (Quaternius Stylized Nature MegaKit, CC0) + ทำให้พังตรงจุด |
+| `genHouseKit.js` | บ้านแยกเป็นชิ้น (โหมด kit ของ house3d.js: ทุกเมชติดป้าย TAG) เรนเดอร์ทีละชิ้นโดยชิ้นอื่นยังทอดเงา → `housekit.json` (คัดลอกไป `assets/sprites/`) ใช้กับ `src/house_damage.js` |
 | `gen.js`, `genTanks.js`, `genHouse.js`, `genFort.js`, `genNature.js` | สร้างชุดสไปรต์ → `sprites.json`, `tanks.json`, `houses.json`, `fort.json`, `nature.json` |
 
 ## วิธีใช้
