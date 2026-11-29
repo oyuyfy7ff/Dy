@@ -96,7 +96,11 @@ body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,san
 #tgpov .tb{position:absolute;left:max(70px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 70px);display:flex;gap:6px;pointer-events:auto}
 #tgpov .tb button{height:38px;padding:0 12px;font:600 13px "Chakra Petch",sans-serif;color:#eaffea;background:#0a1f1aa6;border:1px solid #eaffea88;border-radius:6px;cursor:pointer}
 #tgpov .th{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 86px);transform:translateX(-50%);font-size:12px;color:#eaffea;white-space:nowrap;text-shadow:0 1px 2px #000}
-.ckv #slots,.ckv #marks{display:none}
+.ckv #marks{display:none}
+.ckv #slots{left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 58px);bottom:auto;transform:none}
+.ckv #slots .slot{width:60px;height:44px}
+.ckv #feed{top:calc(env(safe-area-inset-top,0px) + 110px)}
+.ckv #cue{bottom:calc(env(safe-area-inset-bottom,0px) + 112px)}
 #pipbox{left:max(64px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 54px);width:min(calc(var(--H,100vh)*.42),190px);aspect-ratio:1;border:2px solid #9dffb8aa;border-radius:4px;display:none;touch-action:none;cursor:crosshair;box-shadow:0 2px 10px #0006}
 #pipbox svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #pipbox .lkb{display:none}#pipbox.lk .lkb{display:block}#pipbox.lk{border-color:#ffde59}
@@ -167,7 +171,6 @@ body{background:#8fc6ea;color:#eafff0;font:15px/1.4 "Chakra Petch",system-ui,san
   <div id="camTag"><i></i><span id="camName">กล้องหลังเครื่อง</span></div>
   <div class="rb hud">
     <button class="hb" id="rstBtn" aria-label="รีเซ็ตเป้าหมาย"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
-    <button class="hb" id="camBtn" aria-label="เปลี่ยนกล้อง"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     <button class="hb" id="lookBtn" aria-label="ก้มดูแผงหน้าปัด"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M12 15v6M9 18l3 3 3-3"/></svg></button>
     <button class="hb" id="sndBtn" aria-label="เปิด/ปิดเสียง"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="sndW" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
     <button class="hb" id="homeBtn" aria-label="กลับโรงเก็บ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9dffb8" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/></svg></button>
@@ -716,7 +719,10 @@ function slotInfo(s){if(s==='gun')return{n:LO.gun.n,name:WEAP[LO.gun.w].short,fu
 function slotThumb(s){if(s==='gun')return WEAP[LO.gun.w].thumb;if(s==='msl')return LO.msl&&WEAP[LO.msl.w].thumb;const L=LO.bomb;return L&&WEAP[L.list[Math.min(L.k,L.list.length-1)].w].thumb}
 function renderSlots(){$('slots').innerHTML=['gun','msl','bomb'].map(s=>{const I=slotInfo(s);return`<button class="slot" data-s="${s}" ${I?'':'disabled'} aria-pressed="${s===wsel}">${I&&slotThumb(s)?`<img id="i_${s}" src="${slotThumb(s)}" alt="">`:ICON[s]}<b id="m_${s}">${I?I.name:'ไม่มี'}</b><span class="num" id="n_${s}">${I?I.n:'—'}</span></button>`}).join('');renderAmmo()}
 function renderAmmo(){for(const s of['gun','msl','bomb']){const I=slotInfo(s),el=$('n_'+s);if(el&&I){el.textContent=I.n;$('m_'+s).textContent=I.name;const im=$('i_'+s),u=slotThumb(s);if(im&&u&&im.getAttribute('src')!==u)im.src=u}}const I=slotInfo(wsel);$('wname').innerHTML=`<b class="${SY.arm?'armOn':'armOff'}">${SY.arm?'ARM':'SAFE'}</b> ${I?I.full:''}`}
-function pickW(s){if(!slotInfo(s))return;wsel=s;firing=false;document.querySelectorAll('.slot').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));renderAmmo();lockP=0;lockT=null}
+function autoPages(){if(!CK.mfds||!CK.mfds.length)return;const ag=wsel==='bomb'||(wsel==='msl'&&LO.msl&&WEAP[LO.msl.w].kind==='agm');
+  const tm=CK.mfds.slice().reverse().find(M=>M.pages.some(n=>n==='TGP'||n==='SAR'));const sm=CK.mfds.find(M=>M!==tm&&M.pages.some(n=>n==='SMS'||n==='DSMS'));
+  if(tm){tm.off=false;tm.page=ag?tm.pages.find(n=>n==='TGP'||n==='SAR'):tm.pages[0]}if(sm){sm.off=false;sm.page=ag?sm.pages.find(n=>n==='SMS'||n==='DSMS'):sm.pages[0]}CK.mfds.forEach(drawMFD)}
+function pickW(s){if(!slotInfo(s))return;wsel=s;setTimeout(autoPages,0);firing=false;document.querySelectorAll('.slot').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));renderAmmo();lockP=0;lockT=null}
 $('slots').addEventListener('click',e=>{const b=e.target.closest('.slot');if(b&&!b.disabled)pickW(b.dataset.s)});
 function trigger(on){if(!playing||crashT>0)return;
   if(on&&!SY.arm){feed('MASTER ARM อยู่ที่ SAFE · เปิดสวิตช์ในห้องนักบินก่อน');banner('SAFE','เปิด MASTER ARM ในห้องนักบิน',1300);return}
@@ -747,7 +753,7 @@ function fly(){sndInit();if(SND.ctx&&SND.ctx.state==='suspended')SND.ctx.resume(
 function home(){playing=false;firing=false;stage.classList.add('hangar');stage.classList.remove('playing');$('banner').classList.remove('on');crashT=0;$('camTag').classList.remove('on');clearShots();reloadStores()}
 $('fly').addEventListener('click',fly);$('homeBtn').addEventListener('click',home);
 $('rstBtn').addEventListener('click',()=>{spawnTargets();score=0;updKills();feed('รีเซ็ตเป้าหมายแล้ว')});
-$('camBtn').addEventListener('click',()=>pickCam());
+
 $('lookBtn').addEventListener('click',()=>{SY.look=!SY.look});
 $('sndBtn').addEventListener('click',()=>{sndInit();SND.on=!SND.on;if(SND.ctx)SND.ctx.resume();try{localStorage.setItem('jetSnd',SND.on?'1':'0')}catch(e){}$('sndW').style.opacity=SND.on?1:.15;feed(SND.on?'เปิดเสียง':'ปิดเสียง')});
 $('qBrk').addEventListener('click',()=>{toggleBrake();if(CK.plates)drawPlates()});$('qGear').addEventListener('click',toggleGear);
@@ -765,9 +771,8 @@ $('tgZoom').addEventListener('click',()=>SY.zoom=(SY.zoom+1)%3);$('tgIR').addEve
 // ================= cameras =================
 const CAMS=[['chase','กล้องหลังเครื่อง',3],['cockpit','กล้องห้องนักบิน',2],['side','กล้องข้างเครื่อง',2],['front','กล้องหน้าเครื่อง',1],['flyby','กล้องจากพื้น',2]];
 let view='chase',tagT;
-function setCam(id){view=id;fb=null;$('flash').style.transition='none';$('flash').style.opacity=.45;requestAnimationFrame(()=>{$('flash').style.transition='opacity .35s';$('flash').style.opacity=0});
-  $('camName').textContent=CAMS.find(c=>c[0]===id)[1];$('camTag').classList.add('on');clearTimeout(tagT);tagT=setTimeout(()=>$('camTag').classList.remove('on'),2000)}
-function pickCam(first){if(first)return setCam('chase');const pool2=CAMS.filter(c=>c[0]!==view&&(c[0]!=='tgp'||CKCFG[CFG.id].pod));let r=Math.random()*pool2.reduce((a,c)=>a+c[2],0),pick=pool2[0];for(const c of pool2){if((r-=c[2])<0){pick=c;break}}setCam(pick[0])}
+function setCam(id){view=id;fb=null}
+function pickCam(first){return setCam('cockpit');const pool2=CAMS.filter(c=>c[0]!==view&&(c[0]!=='tgp'||CKCFG[CFG.id].pod));let r=Math.random()*pool2.reduce((a,c)=>a+c[2],0),pick=pool2[0];for(const c of pool2){if((r-=c[2])<0){pick=c;break}}setCam(pick[0])}
 
 // ================= flight =================
 const G=9.8,AX=V(1,0,0),AY=V(0,1,0),AZ=V(0,0,1),dq=new T.Quaternion(),tq=new T.Quaternion(),qi=new T.Quaternion(),M=new T.Matrix4(),O=V(0,0,0),UP=V(0,1,0);
@@ -861,8 +866,8 @@ function hud(dt){
     for(let i=0;i<600&&bp.y>0;i++){bv.addScaledVector(GV,.05);bv.multiplyScalar(1-.0004);bp.addScaledVector(bv,.05)}
     if(bp.y<=0){bp.y=0;const s=proj(bp);if(s.ok){symAt('pip',s,true);pipOn=true}}}
   if(!pipOn)$('pip').style.opacity=0;
-  if(view==='tgp'||view==='cockpit'){$('pip').style.opacity=0}
-  {const on=SY.desig&&live&&view!=='tgp'&&view!=='cockpit';const s=proj(SY.spi);symAt('spiM',s,on&&s.ok);
+  if(wsel==='bomb'&&SY.desig&&SY.mode==='CCRP')$('pip').style.opacity=0
+  {const on=SY.desig&&live;const s=proj(SY.spi);symAt('spiM',s,on&&s.ok);
    $('cue').textContent=CCR&&SY.desig&&wsel==='bomb'?(SY.mode==='CCRP'?(CCR.t>0?`CCRP · ปล่อยใน ${CCR.t.toFixed(1)} วิ${SY.pickle?' · PICKLE':''}`:'CCRP · เลยจุดปล่อย'):'เป้าถูกล็อก · เปลี่ยนเป็น CCRP ที่หน้า SMS เพื่อปล่อยอัตโนมัติ'):'';
    if(view==='tgp'){$('tgpL').textContent=`${CKCFG[CFG.id].tgp||'TGP'}  ${SY.ir?'IR':'TV'}  ${ZOOMN[SY.zoom]}  ·  ${SY.desig?'POINT':'AREA'}`;$('tgpR').textContent=`${(SY.spi.distanceTo(p)/1000).toFixed(2)} กม.`}}
   // missile seeker
@@ -1190,7 +1195,7 @@ function drawHUD(){const g=HUDC.x,S=512;g.clearRect(0,0,S,S);const col=CFG.id===
   g.textAlign='right';const I=slotInfo(wsel);g.fillText(wsel==='gun'?`GUN ${I.n}`:wsel==='msl'?`${I.name} ${I.n}`:`CCIP ${I?I.n:0}`,S-28,S-64);if(lockT&&lockP>=1)g.fillText('LOCK',S-28,S-38);
   HUDC.t.needsUpdate=true}
 // CCRP cues on the HUD glass: azimuth steering line, designated point, release countdown
-function hudCCRP(){if(!CCR||!SY.desig||CFG.id==='spit')return;const g=HUDC.x,S=512,ppd=29,l=SY.spi.clone().sub(p).applyQuaternion(q.clone().conjugate());if(l.z>0)return;
+function hudCCRP(){if(!SY.desig||CFG.id==='spit')return;if(!CCR){const g=HUDC.x,S=512,ppd=29,l=SY.spi.clone().sub(p).applyQuaternion(q.clone().conjugate());if(l.z<0){const x=S/2+Math.atan2(l.x,-l.z)/D2R*ppd,y=S/2-Math.atan2(l.y,-l.z)/D2R*ppd;g.strokeStyle='#7dff9d';g.lineWidth=3;g.strokeRect(x-14,y-14,28,28);HUDC.t.needsUpdate=true}return}const g=HUDC.x,S=512,ppd=29,l=SY.spi.clone().sub(p).applyQuaternion(q.clone().conjugate());if(l.z>0)return;
   const x=S/2+Math.atan2(l.x,-l.z)/D2R*ppd,y=S/2-Math.atan2(l.y,-l.z)/D2R*ppd;g.strokeStyle=g.fillStyle='#7dff9d';g.lineWidth=3;
   g.beginPath();g.moveTo(x,60);g.lineTo(x,S-110);g.stroke();g.beginPath();g.moveTo(x,y-12);g.lineTo(x+12,y);g.lineTo(x,y+12);g.lineTo(x-12,y);g.closePath();g.stroke();
   g.font='bold 22px Chakra Petch,sans-serif';g.textAlign='center';g.fillText(CCR.t>0?`REL ${CCR.t.toFixed(1)}`:'PAST',S/2,S-118);if(SY.pickle)g.fillText('PICKLE',S/2,S-146);HUDC.t.needsUpdate=true}
@@ -1201,8 +1206,8 @@ function ckHit(pp){if(!ckRoot.visible)return false;cam.updateMatrixWorld();ckRoo
   if(vis){const z0=vis.position.z;vis.position.z=z0-.004;setTimeout(()=>vis.position.z=z0,130)}CK.mfds.forEach(drawMFD);drawPlates();return true}
 function updCockpit(dt){const on=playing&&view==='cockpit'&&crashT<=0;ckRoot.visible=on;$('lookBtn').style.display=on?'grid':'none';
   if(!playing)return;
-  if(CK.for!==CFG.id){CK.for=CFG.id;buildCockpit();drawPlates()}
-  const ag=wsel==='bomb'||(wsel==='msl'&&LO.msl&&WEAP[LO.msl.w].kind==='agm');pipOn=!on&&crashT<=0&&!!CKCFG[CFG.id].pod&&ag;$('pipbox').style.display=pipOn?'block':'none';
+  if(CK.for!==CFG.id){CK.for=CFG.id;buildCockpit();drawPlates();autoPages()}
+  const ag=wsel==='bomb'||(wsel==='msl'&&LO.msl&&WEAP[LO.msl.w].kind==='agm');pipOn=false;$('pipbox').style.display=pipOn?'block':'none';
   if(pipOn){$('pipL').textContent=`${CKCFG[CFG.id].tgp} ${SY.ir?'IR':'TV'} ${ZOOMN[SY.zoom]}${SY.laser?' · L':''}`;$('pipR').textContent=`${(SY.spi.distanceTo(p)/1000).toFixed(1)} กม.`;$('pipS').textContent=SY.tgt&&!SY.tgt.dead?'LOCK · '+SY.tgt.name:SY.desig?'AREA':'ค้นหาเป้า…';$('pipbox').classList.toggle('lk',!!SY.tgt)}
   if((on&&CK.mfds.some(M=>M.page==='TGP'||M.page==='SAR'&&!M.off))||pipOn)renderTGP();
   if(!on)return;
@@ -1273,7 +1278,7 @@ function loop(now){const raw=(now-last)/1000,dt=Math.min(0.05,raw);last=now;cloc
 makeThumbs();
 $('list').innerHTML=AC.map((a,i)=>`<button data-i="${i}">${a.thumb?`<img src="${a.thumb}" alt="">`:''}<span>${a.short}</span></button>`).join('');
 resize();spawnTargets();sel(S.sel||0);
-if(location.hash==='#dev')window.dev={get onGround(){return onGround},setThr:x=>{thr=x;showThr()},get sp(){return sp},toggleBrake,toggleGear,bullets,aimPoint,bombs,p,v,q,get TG(){return TG},get LO(){return LO},fly,pickW,trigger,setCam,SY,CK,cam,get CCR(){return CCR},btnXY:(i)=>{const w=CK.btns[i].getWorldPosition(V(0,0,0));const s2=proj(w);return [s2.x,s2.y]},get A(){return A},setAim:(y,pt)=>{aYaw=aYawT=y;aPitch=aPitchT=pt}};
+if(location.hash==='#dev')window.dev={get view(){return view},get onGround(){return onGround},setThr:x=>{thr=x;showThr()},get sp(){return sp},toggleBrake,toggleGear,bullets,aimPoint,bombs,p,v,q,get TG(){return TG},get LO(){return LO},fly,pickW,trigger,setCam,SY,CK,cam,get CCR(){return CCR},btnXY:(i)=>{const w=CK.btns[i].getWorldPosition(V(0,0,0));const s2=proj(w);return [s2.x,s2.y]},get A(){return A},setAim:(y,pt)=>{aYaw=aYawT=y;aPitch=aPitchT=pt}};
 requestAnimationFrame(loop);
 }
 </script>
