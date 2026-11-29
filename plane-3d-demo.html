@@ -332,11 +332,11 @@ function store(type){const s=new T.Group(),W=WEAP[type],r=W.d/2,L=W.len;
 
 // ================= weapons (published figures) =================
 const WEAP={
- m61:{kind:'gun',name:'M61A1 Vulcan 20 มม.',short:'ปืน 20 มม.',rpm:6000,v:1050,dmg:1,spread:.004},
- m61a2:{kind:'gun',name:'M61A2 Vulcan 20 มม.',short:'ปืน 20 มม.',rpm:6000,v:1050,dmg:1,spread:.004},
- gsh:{kind:'gun',name:'GSh-30-1 30 มม.',short:'ปืน 30 มม.',rpm:1800,v:860,dmg:2.6,spread:.003},
- gau8:{kind:'gun',name:'GAU-8/A Avenger 30 มม.',short:'ปืน 30 มม.',rpm:3900,v:1010,dmg:2.6,spread:.005},
- hisp:{kind:'gun',name:'Hispano Mk II 20 มม. ×2',short:'ปืน 20 มม.',rpm:1200,v:880,dmg:1.2,spread:.006},
+ m61:{kind:'gun',name:'M61A1 Vulcan 20 มม.',short:'ปืน 20 มม.',rpm:6000,v:1050,dmg:1.6,spread:.004},
+ m61a2:{kind:'gun',name:'M61A2 Vulcan 20 มม.',short:'ปืน 20 มม.',rpm:6000,v:1050,dmg:1.6,spread:.004},
+ gsh:{kind:'gun',name:'GSh-30-1 30 มม.',short:'ปืน 30 มม.',rpm:1800,v:860,dmg:3.5,spread:.003},
+ gau8:{kind:'gun',name:'GAU-8/A Avenger 30 มม.',short:'ปืน 30 มม.',rpm:3900,v:1010,dmg:3.5,spread:.005},
+ hisp:{kind:'gun',name:'Hispano Mk II 20 มม. ×2',short:'ปืน 20 มม.',rpm:1200,v:880,dmg:1.7,spread:.006},
  aim9:{kind:'aam',name:'AIM-9X Sidewinder',short:'AIM-9X',d:.127,len:3.02,col:0xe9ecef,speed:420,turn:1.8,range:4000,r:3,canard:true},
  aim120:{kind:'aam',name:'AIM-120D AMRAAM',short:'AIM-120',d:.178,len:3.66,col:0xe9ecef,speed:480,turn:1.2,range:7000,r:3.5},
  r73:{kind:'aam',name:'R-73 (AA-11 Archer)',short:'R-73',d:.17,len:2.9,col:0xe2e5e2,speed:400,turn:2.0,range:3500,r:3,canard:true},
@@ -1188,7 +1188,7 @@ function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;clock+=dt;
 makeThumbs();
 $('list').innerHTML=AC.map((a,i)=>`<button data-i="${i}">${a.thumb?`<img src="${a.thumb}" alt="">`:''}<span>${a.short}</span></button>`).join('');
 resize();spawnTargets();sel(S.sel||0);
-if(location.hash==='#dev')window.dev={bombs,p,v,q,get TG(){return TG},get LO(){return LO},fly,pickW,trigger,setCam,SY,CK,cam,get CCR(){return CCR},btnXY:(i)=>{const w=CK.btns[i].getWorldPosition(V(0,0,0));const s2=proj(w);return [s2.x,s2.y]},get A(){return A},setAim:(y,pt)=>{aYaw=y;aPitch=pt}};
+if(location.hash==='#dev')window.dev={bullets,aimPoint,bombs,p,v,q,get TG(){return TG},get LO(){return LO},fly,pickW,trigger,setCam,SY,CK,cam,get CCR(){return CCR},btnXY:(i)=>{const w=CK.btns[i].getWorldPosition(V(0,0,0));const s2=proj(w);return [s2.x,s2.y]},get A(){return A},setAim:(y,pt)=>{aYaw=y;aPitch=pt}};
 requestAnimationFrame(loop);
 }
 </script>
