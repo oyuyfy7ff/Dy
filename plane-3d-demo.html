@@ -206,7 +206,7 @@ const S={best:0,sel:0};
 try{S.sel=+localStorage.getItem('jetSel')||0}catch(e){}
 const cv=$('cv');
 const R=new T.WebGLRenderer({canvas:cv,antialias:true});
-const DPR=Math.min(devicePixelRatio||1,2);R.setPixelRatio(DPR);
+let DPR=Math.min(devicePixelRatio||1,1.5);R.setPixelRatio(DPR);let ftAvg=16,ftT=0;
 const scene=new T.Scene(),SKY=0x8fc6ea;
 scene.background=new T.Color(SKY);scene.fog=new T.Fog(SKY,1500,7500);
 const cam=new T.PerspectiveCamera(68,1,0.1,9000);
@@ -634,7 +634,7 @@ function gunFire(dt){const L=LO.gun,W=WEAP[L.w];L.cd-=dt;const TP=firing&&L.cd<=
   if(bullets.length<TRN)bullets.push({p:o.clone().addScaledVector(dir,rand(0,W.v*dt)),v:dir.multiplyScalar(W.v).add(v),life:3,dmg:W.dmg});
   if(L.n%2===0)fire.emit(o.clone().addScaledVector(f,.6),v,.05,1.4,.6,[1,.9,.55],[1,.5,.1],1,0,0);
   shake=Math.max(shake,.05)}
-  if(L.cd<0)L.cd=0;if(L.n<=0)firing=false;renderAmmo()}
+  if(L.cd<0)L.cd=0;if(L.n<=0)firing=false;if(L.n!==L.shown){L.shown=L.n;renderAmmo()}}
 function updBullets(dt){let n=0;const a=V(0,0,0);
   for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];a.copy(b.p);b.v.addScaledVector(GV,dt);b.p.addScaledVector(b.v,dt);b.life-=dt;let dead=b.life<=0;
     if(!dead){for(const t of TG){const h=t.segHit(a,b.p);if(h){t.hit(h.n,b.dmg,a);impact(h.pt,0,true);dead=true;break}}}
@@ -674,12 +674,12 @@ function clearShots(){missiles.forEach(m=>scene.remove(m.m));bombs.forEach(b=>sc
 
 // ================= state & input =================
 const p=V(0,0,0),v=V(0,0,0),q=new T.Quaternion(),camQ=new T.Quaternion(),sideQ=new T.Quaternion(),A=V(0,0,-1);
-let thr=0.7,inCobra=false,crashT=0,fb=null,playing=false,aYaw=0,aPitch=0,orbit=0.6,firing=false,wsel='gun';
-function reset(){p.set(0,160,-1300);v.set(0,0,-85);q.identity();camQ.identity();sideQ.identity();aYaw=0;aPitch=0;rR=rP=rY=0;fb=null;crashT=0;thr=0.7;fuelL=1;gLoad=1;SY.desig=false;SY.tgt=null;SY.pickle=false;SY.gear=false;SY.ap=false;SY.sb=false;SY.flares=30;SY.chaff=30;flares.length=0;showThr();clearShots();reloadStores();trails.forEach(t=>t.init=false)}
+let thr=0.7,inCobra=false,crashT=0,fb=null,playing=false,aYaw=0,aPitch=0,aYawT=0,aPitchT=0,orbit=0.6,firing=false,wsel='gun';
+function reset(){p.set(0,160,-1300);v.set(0,0,-85);q.identity();camQ.identity();sideQ.identity();aYaw=aPitch=aYawT=aPitchT=0;camOff.set(0,0,0);rR=rP=rY=0;fb=null;crashT=0;thr=0.7;fuelL=1;gLoad=1;SY.desig=false;SY.tgt=null;SY.pickle=false;SY.gear=false;SY.ap=false;SY.sb=false;SY.flares=30;SY.chaff=30;flares.length=0;showThr();clearShots();reloadStores();trails.forEach(t=>t.init=false)}
 let pid=null,lx=0,ly=0,moved=0;const keys={};
 cv.addEventListener('pointerdown',e=>{if(pid!==null)return;const pp=P(e);if(playing&&view==='cockpit'&&ckHit(pp))return;pid=e.pointerId;cv.setPointerCapture(pid);lx=pp.x;ly=pp.y;moved=0});
 cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;const pp=P(e),dx=pp.x-lx,dy=pp.y-ly;moved+=Math.abs(dx)+Math.abs(dy);
-  if(!playing){orbit-=dx*0.008}else if(crashT<=0){if(view==='tgp'){const d=cam.position.distanceTo(SY.spi);slewSPI(dx,dy,d*Math.tan(cam.fov*D2R/2)*2/SH)}else{const k=1.7/SH;aYaw-=dx*k;aPitch=cl(aPitch-dy*k,-1.35,1.35)}}lx=pp.x;ly=pp.y});
+  if(!playing){orbit-=dx*0.008}else if(crashT<=0){if(view==='tgp'){const d=cam.position.distanceTo(SY.spi);slewSPI(dx,dy,d*Math.tan(cam.fov*D2R/2)*2/SH)}else{const k=1.55/SH;aYawT-=dx*k;aPitchT=cl(aPitchT-dy*k,-1.35,1.35)}}lx=pp.x;ly=pp.y});
 function tapDesignate(pp){cam.updateMatrixWorld();rc.setFromCamera(new T.Vector2(pp.x/SW*2-1,-(pp.y/SH*2-1)),cam);const r=rc.ray;if(r.direction.y>=-1e-3)return;const t=-r.origin.y/r.direction.y;designate(r.origin.clone().addScaledVector(r.direction,t))}
 const up=e=>{if(e.pointerId!==pid)return;if(playing&&view==='tgp'&&moved<8)tapDesignate(P(e));pid=null};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -753,18 +753,19 @@ function pickCam(first){if(first)return setCam('chase');const pool2=CAMS.filter(
 // ================= flight =================
 const G=9.8,AX=V(1,0,0),AY=V(0,1,0),AZ=V(0,0,1),dq=new T.Quaternion(),tq=new T.Quaternion(),qi=new T.Quaternion(),M=new T.Matrix4(),O=V(0,0,0),UP=V(0,1,0);
 const tl=V(0,0,0),wl=V(0,0,0);let offAim=0,rR=0,rP=0,rY=0,sp=0,aoaDeg=0;
-function step(dt){const F=CFG.phys;
+function step(dt,si=0){const F=CFG.phys;
   if(crashT>0){crashT-=dt;if(crashT<=0){reset();pickCam(true)}return}
   const kx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),ky=(keys.ArrowUp||keys.w?1:0)-(keys.ArrowDown||keys.s?1:0);
-  aYaw-=kx*1.4*dt;aPitch=cl(aPitch+ky*1.1*dt,-1.35,1.35);
+  aYawT-=kx*1.4*dt;aPitchT=cl(aPitchT+ky*1.1*dt,-1.35,1.35);
+  {const ks=1-Math.exp(-11*dt);let e=aYawT-aYaw;aYaw+=e*ks;aPitch+=(aPitchT-aPitch)*ks}
   if(keys.Shift){thr=Math.min(1,thr+dt*.6);showThr()}if(keys.Control){thr=Math.max(0,thr-dt*.6);showThr()}
   A.set(-Math.sin(aYaw)*Math.cos(aPitch),Math.sin(aPitch),-Math.cos(aYaw)*Math.cos(aPitch));
   qi.copy(q).conjugate();tl.copy(A).applyQuaternion(qi);wl.copy(UP).applyQuaternion(qi);
   offAim=Math.acos(cl(-tl.z,-1,1));
   const levelErr=Math.atan2(wl.x,wl.y),aimErr=offAim<0.8?Math.atan2(tl.x,Math.abs(tl.y)+0.02):Math.atan2(tl.x,tl.y);
   const bl=cl(offAim/0.17,0,1),rollErr=levelErr+(aimErr-levelErr)*bl;
-  const cR=cl(rollErr*3.2,-2.6*F.roll,2.6*F.roll),cP=cl(Math.atan2(tl.y,-tl.z)*2.4,-0.7*F.pitch,1.35*F.pitch),cY=cl(Math.atan2(tl.x,-tl.z)*0.6,-0.18,0.18);
-  const ki=1-Math.exp(-3.5*dt);rR+=(cR-rR)*ki;rP+=(cP-rP)*ki;rY+=(cY-rY)*ki;
+  const cR=cl(rollErr*2.8,-2.6*F.roll,2.6*F.roll),cP=cl(Math.atan2(tl.y,-tl.z)*2.4,-0.7*F.pitch,1.35*F.pitch),cY=cl(Math.atan2(tl.x,-tl.z)*0.6,-0.18,0.18);
+  const ki=1-Math.exp(-5.5*dt);rR+=(cR-rR)*ki;rP+=(cP-rP)*ki;rY+=(cY-rY)*ki;
   dq.setFromAxisAngle(AZ,-rR*dt);q.multiply(dq);dq.setFromAxisAngle(AX,rP*dt);q.multiply(dq);dq.setFromAxisAngle(AY,-rY*dt);q.multiply(dq);q.normalize();
   const f=V(0,0,-1).applyQuaternion(q),upv=V(0,1,0).applyQuaternion(q),rgt=V(1,0,0).applyQuaternion(q);
   pitchDeg=Math.asin(cl(f.y,-1,1))/D2R;rollDeg=Math.atan2(-rgt.y,upv.y)/D2R;fuelL=Math.max(.05,fuelL-thr*dt*.0012);
@@ -784,21 +785,22 @@ function step(dt){const F=CFG.phys;
   for(const t of TG)if(!t.gone&&t.center().distanceTo(p)<t.rad&&t.blockAt(p)>=0)hit=true;
   if(hit){p.y=Math.max(p.y,3);crashT=2.2;inCobra=false;firing=false;explode(p.clone(),8);banner('ชนแล้ว!','เริ่มใหม่ในอีกสักครู่',1800)}
   if(wsel==='gun')gunFire(dt);
-  if(SY.pickle&&SY.desig&&CCR){const d=SY.spi.clone().sub(p),want=Math.atan2(-d.x,-d.z);let e=want-aYaw;e=Math.atan2(Math.sin(e),Math.cos(e));aYaw+=e*Math.min(1,dt*2.5)}
-  if(SY.ap&&pid===null){aPitch+=(cl((SY.apAlt-p.y)*.004-v.y*.01,-.25,.25)-aPitch)*Math.min(1,dt*2)}
-  updSPI();autoLock();calcCCRP();
+  if(SY.pickle&&SY.desig&&CCR){const d=SY.spi.clone().sub(p),want=Math.atan2(-d.x,-d.z);let e=want-aYawT;e=Math.atan2(Math.sin(e),Math.cos(e));aYawT+=e*Math.min(1,dt*2.5)}
+  if(SY.ap&&pid===null){aPitchT+=(cl((SY.apAlt-p.y)*.004-v.y*.01,-.25,.25)-aPitchT)*Math.min(1,dt*2)}
+  if(!si){updSPI();autoLock();calcCCRP()}
   if(SY.pickle&&CCR&&SY.desig){if(CCR.dI>=CCR.dS-Math.hypot(v.x,v.z)*dt*.5&&Math.abs(CCR.lat)<15){dropBomb();if(SY.rel==='PAIR')dropBomb();SY.pickle=false;$('fire').classList.remove('on');feed('ปล่อยระเบิดอัตโนมัติ (CCRP) · ถึงเป้าใน '+Math.sqrt(2*Math.max(1,p.y-SY.spi.y)/9.8).toFixed(1)+' วิ')}
     else if(CCR.dI>CCR.dS+250){SY.pickle=false;$('fire').classList.remove('on');feed('เลยจุดปล่อยแล้ว · วนกลับมาใหม่')}}
 }
 
 // ================= HUD =================
-const off=V(0,0,0),pr=V(0,0,0);
+const off=V(0,0,0),pr=V(0,0,0),camOff=V(0,0,0);
 const tapeIn=$('tapeIn');{let h='';for(let d=-180;d<=540;d+=10){const x=d*4,lab=((d%360)+360)%360;h+=`<i style="left:${x}px"></i>`;if(d%30===0)h+=`<span style="left:${x}px">${lab===0?'N':lab===90?'E':lab===180?'S':lab===270?'W':lab}</span>`}tapeIn.innerHTML=h}
 const markEls=[];
 function proj(w){pr.copy(w).project(cam);return{x:(pr.x+1)/2*SW,y:(1-pr.y)/2*SH,ok:pr.z<1&&pr.z>-1&&Math.abs(pr.x)<1.05&&Math.abs(pr.y)<1.05,z:pr.z}}
 function symAt(id,s,on){const el=$(id);el.style.opacity=on?1:0;if(on)el.style.transform=`translate(${s.x}px,${s.y}px)`}
+let hudT=0;
 function hud(dt){
-  $('spd').textContent=Math.round(sp*3.6);$('alt').textContent=Math.round(p.y);$('aoa').textContent=Math.round(aoaDeg);
+  hudT+=dt;if(hudT>1/15){hudT=0;$('spd').textContent=Math.round(sp*3.6);$('alt').textContent=Math.round(p.y);$('aoa').textContent=Math.round(aoaDeg)}
   const f=V(0,0,-1).applyQuaternion(q),hdg=((Math.atan2(f.x,-f.z)*57.3)+360)%360;tapeIn.style.transform=`translateX(${-hdg*4}px)`;
   const aimView=view==='chase'||view==='cockpit',live=crashT<=0;
   const ck=view==='cockpit';$('marks').style.display=ck||view==='tgp'?'none':'';$('ring').style.opacity=view==='chase'&&live?1:0;$('aim').style.opacity=aimView&&live?1:0;
@@ -838,7 +840,7 @@ function camera(dt){
   M.lookAt(O,A,UP);tq.setFromRotationMatrix(M);camQ.slerp(tq,1-Math.exp(-6*dt));sideQ.slerp(q,1-Math.exp(-5*dt));
   PL.canopy.visible=view!=='cockpit';$('cross').style.display='none';
   cam.up.set(0,1,0);let fov=68;
-  if(view==='chase'){off.set(0,5*sc,28*sc).applyQuaternion(camQ);cam.position.copy(p).add(off);cam.quaternion.copy(camQ)}
+  if(view==='chase'){off.set(0,5*sc,28*sc).applyQuaternion(camQ);if(camOff.lengthSq()<1)camOff.copy(off);camOff.lerp(off,1-Math.exp(-9*dt));cam.position.copy(p).add(camOff);cam.quaternion.copy(camQ);fov=cl(62+(sp-70)*.06,62,76)}
   else if(view==='cockpit'){off.set(...PL.eye).applyQuaternion(q);cam.position.copy(p).add(off);cam.quaternion.copy(q);dq.setFromAxisAngle(AX,SY.look?-.62:-.2);cam.quaternion.multiply(dq);fov=SY.look?50:84}
   else if(view==='tgp'){podW(cam.position);cam.up.set(0,1,0);cam.lookAt(SY.spi);fov=ZOOMF[SY.zoom]}
   else if(view==='side'||view==='front'){off.set(...(view==='side'?[34*sc,4*sc,-2]:[0,5*sc,-36*sc])).applyQuaternion(sideQ);cam.position.copy(p).add(off);cam.up.set(0,1,0).applyQuaternion(sideQ);cam.lookAt(p)}
@@ -1171,15 +1173,17 @@ function makeThumbs(){let tr;try{tr=new T.WebGLRenderer({antialias:true,alpha:tr
 
 // ================= loop =================
 let last=performance.now();
-function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;clock+=dt;
-  if(playing)step(dt);else{p.set(0,-PL.gy+0.02,-300);v.set(0,0,-1);dq.setFromAxisAngle(AX,PL.rest);q.copy(dq);thr=0.15;sp=0}
+let scLast=null;
+function loop(now){const raw=(now-last)/1000,dt=Math.min(0.05,raw);last=now;clock+=dt;
+  ftAvg+=(raw*1000-ftAvg)*.05;ftT+=dt;if(ftT>3){ftT=0;if(ftAvg>26&&DPR>1){DPR=Math.max(1,DPR-.25);R.setPixelRatio(DPR);resize()}else if(ftAvg<14&&DPR<Math.min(devicePixelRatio||1,1.5)){DPR=Math.min(DPR+.25,1.5);R.setPixelRatio(DPR);resize()}}
+  if(playing){const n=Math.max(1,Math.ceil(dt/(1/90)));for(let i=0;i<n;i++)step(dt/n,i)}else{p.set(0,-PL.gy+0.02,-300);v.set(0,0,-1);dq.setFromAxisAngle(AX,PL.rest);q.copy(dq);thr=0.15;sp=0}
   plane.position.copy(p);plane.quaternion.copy(q);plane.visible=!(playing&&(crashT>0||view==='cockpit'));
   PL.gear.visible=!playing||SY.gear;
   for(const fl of PL.flames){fl.scale.set(1,1,0.2+thr*0.9+Math.random()*0.1);fl.visible=crashT<=0&&playing}
   if(PL.prop)PL.prop.rotation.z+=dt*(playing?40+thr*30:14);
   shadow.position.set(p.x,0.25,p.z);shadow.scale.set(CFG.len*0.42,CFG.len*0.42,1);shadow.material.opacity=playing?Math.max(0,0.35-p.y/600):0.45;
   ground.position.set(Math.round(p.x/256)*256,0,Math.round(p.z/256)*256);
-  placeScenery(p);
+  if(!scLast||scLast.distanceToSquared(p)>1600){placeScenery(p);scLast=(scLast||V(0,0,0)).copy(p)}
   updTargets(dt);updFlares(dt);updLights();updLaser();updBullets(dt);updMissiles(dt);updBombs(dt);updDebris(dt);updFX(dt);
   updTrails();camera(dt);updCockpit(dt);if(playing)hud(dt);
   const us=SH*DPR/(2*Math.tan(cam.fov*Math.PI/360));smoke.m.uniforms.uScale.value=fire.m.uniforms.uScale.value=us;
@@ -1188,7 +1192,7 @@ function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;clock+=dt;
 makeThumbs();
 $('list').innerHTML=AC.map((a,i)=>`<button data-i="${i}">${a.thumb?`<img src="${a.thumb}" alt="">`:''}<span>${a.short}</span></button>`).join('');
 resize();spawnTargets();sel(S.sel||0);
-if(location.hash==='#dev')window.dev={bullets,aimPoint,bombs,p,v,q,get TG(){return TG},get LO(){return LO},fly,pickW,trigger,setCam,SY,CK,cam,get CCR(){return CCR},btnXY:(i)=>{const w=CK.btns[i].getWorldPosition(V(0,0,0));const s2=proj(w);return [s2.x,s2.y]},get A(){return A},setAim:(y,pt)=>{aYaw=y;aPitch=pt}};
+if(location.hash==='#dev')window.dev={bullets,aimPoint,bombs,p,v,q,get TG(){return TG},get LO(){return LO},fly,pickW,trigger,setCam,SY,CK,cam,get CCR(){return CCR},btnXY:(i)=>{const w=CK.btns[i].getWorldPosition(V(0,0,0));const s2=proj(w);return [s2.x,s2.y]},get A(){return A},setAim:(y,pt)=>{aYaw=aYawT=y;aPitch=aPitchT=pt}};
 requestAnimationFrame(loop);
 }
 </script>
