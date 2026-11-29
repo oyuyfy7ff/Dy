@@ -626,9 +626,11 @@ function updFX(dt){boom.intensity*=Math.exp(-dt*9);
 // ================= projectiles =================
 const bullets=[],missiles=[],bombs=[];
 const GV=V(0,-9.8,0);
-function gunFire(dt){const L=LO.gun,W=WEAP[L.w];L.cd-=dt;while(L.cd<=0&&L.n>0&&firing&&crashT<=0){L.cd+=60/W.rpm;L.n--;
+function aimPoint(){const a=p.clone(),b=V(0,0,0);for(let r=100;r<=2600;r+=100){b.copy(p).addScaledVector(A,r);for(const t of TG){const h=t.segHit(a,b);if(h)return h.pt}if(b.y<=0)return a.lerp(b,a.y/(a.y-b.y));a.copy(b)}return p.clone().addScaledVector(A,1200)}
+function gunFire(dt){const L=LO.gun,W=WEAP[L.w];L.cd-=dt;const TP=firing&&L.cd<=0?aimPoint():null;while(L.cd<=0&&L.n>0&&firing&&crashT<=0){L.cd+=60/W.rpm;L.n--;
   const pt=L.pts[L.k++%L.pts.length],o=V(...pt).applyQuaternion(q).add(p),f=V(0,0,-1).applyQuaternion(q);
-  const dir=f.clone().add(V(rand(-1,1),rand(-1,1),rand(-1,1)).multiplyScalar(W.spread)).normalize();
+  let aim=f.clone();if(TP){let t=TP.distanceTo(o)/W.v;for(let it=0;it<3;it++){const need=TP.clone().sub(o).divideScalar(t).sub(v).addScaledVector(GV,-.5*t);t=TP.distanceTo(o)/need.length();aim=need.normalize()}if(aim.angleTo(f)>.14)aim.copy(f)}
+  const dir=aim.clone().add(V(rand(-1,1),rand(-1,1),rand(-1,1)).multiplyScalar(W.spread)).normalize();
   if(bullets.length<TRN)bullets.push({p:o.clone().addScaledVector(dir,rand(0,W.v*dt)),v:dir.multiplyScalar(W.v).add(v),life:3,dmg:W.dmg});
   if(L.n%2===0)fire.emit(o.clone().addScaledVector(f,.6),v,.05,1.4,.6,[1,.9,.55],[1,.5,.1],1,0,0);
   shake=Math.max(shake,.05)}
@@ -646,7 +648,7 @@ function fireMissile(){const L=LO.msl;if(!L||L.n<=0)return;const W=WEAP[L.w];let
   L.k++;L.n--;const mesh=store(L.w);mesh.position.copy(o);mesh.quaternion.copy(q);scene.add(mesh);
   missiles.push({m:mesh,p:o,v:v.clone().add(V(0,-6,0).applyQuaternion(q)),W,t:0,tgt:W.kind==='agm'&&SY.tgt&&!SY.tgt.dead?SY.tgt:lockP>=1?lockT:null,life:16});renderAmmo()}
 function dropBomb(inert){const L=LO.bomb;if(!L||L.k>=L.list.length)return;const s=L.list[L.k++];const o=s.m.getWorldPosition(V(0,0,0));s.m.visible=false;
-  const mesh=store(s.w);mesh.position.copy(o);mesh.quaternion.copy(q);scene.add(mesh);bombs.push({m:mesh,p:o,v:v.clone().add(V(0,-1.5,0)),W:WEAP[s.w],inert});renderAmmo()}
+  const mesh=store(s.w);mesh.position.copy(o);mesh.quaternion.copy(q);scene.add(mesh);bombs.push({m:mesh,p:o,v:v.clone().add(V(0,-1.5,0)),W:WEAP[s.w],inert,gps:!inert&&WEAP[s.w].jdam&&SY.desig?SY.spi.clone():null});renderAmmo()}
 const fwd=V(0,0,-1),tmpV=V(0,0,0);
 function aimMesh(m,vel){tmpV.copy(vel).normalize();tm.lookAt(V(0,0,0),tmpV,UP);m.quaternion.setFromRotationMatrix(tm)}
 function updMissiles(dt){for(let i=missiles.length-1;i>=0;i--){const M=missiles[i],W=M.W;M.t+=dt;M.life-=dt;const a=M.p.clone();
@@ -664,7 +666,7 @@ function updMissiles(dt){for(let i=missiles.length-1;i>=0;i--){const M=missiles[
   if(!boomP&&M.p.y<=.5){boomP=M.p.clone();boomP.y=.5}
   if(!boomP&&M.life<=0)boomP=M.p.clone();
   if(boomP){explode(boomP,W.r);scene.remove(M.m);missiles.splice(i,1)}}}
-function updBombs(dt){for(let i=bombs.length-1;i>=0;i--){const B=bombs[i],a=B.p.clone();B.acc=(B.acc||0)+dt;while(B.acc>=.05){B.acc-=.05;B.v.addScaledVector(GV,.05);B.v.multiplyScalar(1-.0004);B.p.addScaledVector(B.v,.05)}B.m.position.copy(B.p);aimMesh(B.m,B.v);
+function updBombs(dt){for(let i=bombs.length-1;i>=0;i--){const B=bombs[i],a=B.p.clone();B.acc=(B.acc||0)+dt;while(B.acc>=.05){B.acc-=.05;if(B.gps){const h=Math.max(.5,B.p.y-B.gps.y),tr=(B.v.y+Math.sqrt(B.v.y*B.v.y+19.6*h))/9.8;const nx=(B.gps.x-B.p.x)/tr,nz=(B.gps.z-B.p.z)/tr;B.v.x+=(nx-B.v.x)*.08;B.v.z+=(nz-B.v.z)*.08}B.v.addScaledVector(GV,.05);B.v.multiplyScalar(1-.0004);B.p.addScaledVector(B.v,.05)}B.m.position.copy(B.p);aimMesh(B.m,B.v);
   let boomP=null;for(const t of TG){const h=t.segHit(a,B.p);if(h){boomP=h.pt;break}}
   if(!boomP&&B.p.y<=.3){const k=a.y/(a.y-B.p.y);boomP=a.lerp(B.p,k);boomP.y=.4}
   if(boomP){if(B.inert){for(let k=0;k<6;k++)smoke.emit(boomP,V(rand(-3,3),rand(2,6),rand(-3,3)),1.6,1,4,[.45,.38,.28],[.6,.55,.45],.8,1,-2);debris(boomP.clone().add(V(0,.5,0)),V(0,4,0),.4,0x59613f)}else explode(boomP,B.W.r);scene.remove(B.m);bombs.splice(i,1)}}}
@@ -706,7 +708,7 @@ $('slots').addEventListener('click',e=>{const b=e.target.closest('.slot');if(b&&
 function trigger(on){if(!playing||crashT>0)return;
   if(on&&!SY.arm){feed('MASTER ARM อยู่ที่ SAFE · เปิดสวิตช์ในห้องนักบินก่อน');banner('SAFE','เปิด MASTER ARM ในห้องนักบิน',1300);return}
   $('fire').classList.toggle('on',on);if(wsel==='gun'){firing=on;return}
-  if(wsel==='bomb'&&SY.mode==='CCRP'&&SY.desig&&LO.bomb){SY.pickle=on;if(on)feed('PICKLE ค้างไว้ · ระบบจะปล่อยเองเมื่อถึงจุด');return}
+  if(wsel==='bomb'&&SY.mode==='CCRP'&&SY.desig&&LO.bomb){if(on){SY.pickle=!SY.pickle;feed(SY.pickle?'ยืนยันปล่อยแล้ว · บินตรงไปที่เป้า ระบบจะปล่อยเองเมื่อถึงจุด':'ยกเลิกการปล่อย')}$('fire').classList.toggle('on',SY.pickle);return}
   if(!on)return;if(wsel==='msl')fireMissile();else{dropBomb();if(SY.rel==='PAIR')dropBomb()}}
 $('fire').addEventListener('pointerdown',e=>{e.preventDefault();$('fire').setPointerCapture(e.pointerId);trigger(true)});
 $('fire').addEventListener('pointerup',()=>trigger(false));$('fire').addEventListener('pointercancel',()=>trigger(false));
@@ -782,9 +784,10 @@ function step(dt){const F=CFG.phys;
   for(const t of TG)if(!t.gone&&t.center().distanceTo(p)<t.rad&&t.blockAt(p)>=0)hit=true;
   if(hit){p.y=Math.max(p.y,3);crashT=2.2;inCobra=false;firing=false;explode(p.clone(),8);banner('ชนแล้ว!','เริ่มใหม่ในอีกสักครู่',1800)}
   if(wsel==='gun')gunFire(dt);
+  if(SY.pickle&&SY.desig&&CCR){const d=SY.spi.clone().sub(p),want=Math.atan2(-d.x,-d.z);let e=want-aYaw;e=Math.atan2(Math.sin(e),Math.cos(e));aYaw+=e*Math.min(1,dt*2.5)}
   if(SY.ap&&pid===null){aPitch+=(cl((SY.apAlt-p.y)*.004-v.y*.01,-.25,.25)-aPitch)*Math.min(1,dt*2)}
   updSPI();autoLock();calcCCRP();
-  if(SY.pickle&&CCR&&SY.desig){if(CCR.dI>=CCR.dS-Math.hypot(v.x,v.z)*dt*.5&&Math.abs(CCR.lat)<80){dropBomb();if(SY.rel==='PAIR')dropBomb();SY.pickle=false;$('fire').classList.remove('on');feed('ปล่อยระเบิดอัตโนมัติ (CCRP)')}
+  if(SY.pickle&&CCR&&SY.desig){if(CCR.dI>=CCR.dS-Math.hypot(v.x,v.z)*dt*.5&&Math.abs(CCR.lat)<15){dropBomb();if(SY.rel==='PAIR')dropBomb();SY.pickle=false;$('fire').classList.remove('on');feed('ปล่อยระเบิดอัตโนมัติ (CCRP) · ถึงเป้าใน '+Math.sqrt(2*Math.max(1,p.y-SY.spi.y)/9.8).toFixed(1)+' วิ')}
     else if(CCR.dI>CCR.dS+250){SY.pickle=false;$('fire').classList.remove('on');feed('เลยจุดปล่อยแล้ว · วนกลับมาใหม่')}}
 }
 
@@ -1013,8 +1016,11 @@ function lockTarget(t){SY.desig=true;SY.tgt=t;SY.spi.copy(t.center());feed('LOCK
 function nextTarget(){const list=TG.filter(t=>!t.gone&&!t.dead&&!t.air).sort((a,b)=>a.center().distanceTo(p)-b.center().distanceTo(p));if(!list.length)return;const i=list.indexOf(SY.tgt);lockTarget(list[(i+1)%list.length])}
 function autoLock(){const pod=CKCFG[CFG.id].pod,ag=wsel==='bomb'||(wsel==='msl'&&LO.msl&&WEAP[LO.msl.w].kind==='agm');
   if(SY.desig&&SY.tgt){if(SY.tgt.gone)SY.tgt=null;else if(!SY.tgt.dead)SY.spi.copy(SY.tgt.center())}
-  if(!pod||!ag||!SY.auto||SY.desig||clock<SY.noAuto)return;let best=null,bd=110;
-  for(const t of TG){if(t.gone||t.dead||t.air)continue;const c=t.center(),d=Math.hypot(c.x-SY.spi.x,c.z-SY.spi.z);if(d<bd&&c.distanceTo(p)<9000){bd=d;best=t}}if(best)lockTarget(best)}
+  if(!pod||!ag||!SY.auto)return;let best=null,ba=.07;
+  for(const t of TG){if(t.gone||t.dead||t.air)continue;const c=t.center().clone();if(c.distanceTo(p)>9000)continue;const an=A.angleTo(c.sub(p));if(an<ba){ba=an;best=t}}
+  if(!best||SY.pickle)return;
+  if(!SY.desig){if(clock>=SY.noAuto)lockTarget(best)}
+  else if(SY.tgt!==best&&ba<.035&&(!SY.tgt||A.angleTo(SY.tgt.center().clone().sub(p))>.1))lockTarget(best)}
 // picture-in-picture targeting screen (bottom-left of the HUD)
 const pipScene=new T.Scene(),pipCam=new T.OrthographicCamera(-1,1,1,-1,0,2),pipQuad=new T.Mesh(new T.PlaneGeometry(2,2),FLIR);pipQuad.position.z=-1;pipScene.add(pipQuad);
 let pipOn=false;
