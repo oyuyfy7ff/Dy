@@ -76,7 +76,7 @@
   }
   window.addEventListener('error', (e) => toast('เกิดข้อผิดพลาด: ' + (e.message || e)));
   window.addEventListener('unhandledrejection', (e) => toast('เกิดข้อผิดพลาด: ' + ((e.reason && e.reason.message) || e.reason)));
-  const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(1) + ' GB';
   const fmtDate = (t) => { const d = new Date(t); return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); };
 
   function setStatus(kind, txt) {
@@ -101,7 +101,110 @@
   }
   refreshResume();
 
-  $('#btnBoot').onclick = () => boot(null);
+  // โหมด: linux = Linux ในตัว, custom = บูตจาก ISO/ดิสก์ของผู้ใช้ (Windows ฯลฯ)
+  let mode = store.get('mode', 'linux');
+  let isoFile = null, hddChoice = store.get('hdd', '1024'), imgFile = null;
+  function paintMode() {
+    $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    $('#pLinux').classList.toggle('hidden', mode !== 'linux');
+    $('#pCustom').classList.toggle('hidden', mode !== 'custom');
+    $('#btnResume').style.display = mode === 'linux' ? '' : 'none';
+    $('#homeNote').textContent = mode === 'linux'
+      ? 'ทุกอย่างทำงานในเครื่องของคุณเอง ไฟล์ที่อยู่ในเครื่องจำลองจะหายเมื่อปิด ยกเว้นกด “บันทึกสถานะเครื่อง”'
+      : 'สิ่งที่ติดตั้งลงฮาร์ดดิสก์จะหายเมื่อปิด ถ้าไม่กด “บันทึกฮาร์ดดิสก์ไว้ในแอป” หรือดาวน์โหลดไฟล์ดิสก์เก็บไว้';
+    paintHdd();
+  }
+  function paintHdd() {
+    $$('#hddChips .chip').forEach((c) => c.classList.toggle('on', c.dataset.hdd === hddChoice));
+    const n = $('#hddName');
+    n.className = '';
+    if (hddChoice === 'file') { n.textContent = imgFile ? imgFile.name + ' · ' + fmtSize(imgFile.size) : 'แตะ “ไฟล์ .img” เพื่อเลือก'; if (imgFile) n.className = 'ok'; }
+    else if (hddChoice === 'saved') { n.textContent = savedDisk ? 'บันทึกเมื่อ ' + fmtDate(savedDisk.date) + ' · ดิสก์ ' + fmtSize(baseSize(savedDisk.base)) + ' · ใช้พื้นที่ ' + fmtSize(savedDisk.used || 0) : '—'; n.className = 'ok'; }
+    else n.textContent = 'สร้างดิสก์เปล่าใหม่ ' + fmtSize(+hddChoice * 1048576) + ' (ต้องฟอร์แมตตอนติดตั้ง)';
+    $('#btnBoot').disabled = mode === 'custom' && !isoFile && !(hddChoice === 'file' && imgFile) && hddChoice !== 'saved';
+  }
+  let savedDisk = null;
+  const loadDisk = () => dbOp('readonly', (st) => st.get('disk1')).catch(() => null);
+  async function refreshSavedDisk() {
+    savedDisk = await loadDisk();
+    $('#hddSaved').classList.toggle('hidden', !savedDisk);
+    if (!savedDisk && hddChoice === 'saved') hddChoice = '1024';
+    paintHdd();
+  }
+  refreshSavedDisk();
+  $$('#modeSeg button').forEach((b) => b.onclick = () => { mode = b.dataset.mode; store.set('mode', mode); paintMode(); });
+  $('#pickIso').onclick = () => $('#isoIn').click();
+  $('#isoIn').onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) { isoFile = f; $('#isoName').textContent = f.name + ' · ' + fmtSize(f.size); $('#isoName').className = 'ok'; }
+    paintHdd();
+  };
+  $$('#hddChips .chip').forEach((c) => c.onclick = () => {
+    hddChoice = c.dataset.hdd;
+    if (hddChoice !== 'file' && hddChoice !== 'saved') store.set('hdd', hddChoice);
+    if (hddChoice === 'file' && !imgFile) $('#imgIn').click();
+    paintHdd();
+  });
+  $('#imgIn').onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) imgFile = f; paintHdd(); };
+  paintMode();
+
+  // ---------- ดิสก์แบบเก็บเฉพาะส่วนที่เขียน ----------
+  // ดิสก์ = ฐาน (ศูนย์ทั้งก้อน หรือไฟล์ .img) + ช่วงที่ถูกเขียนทับ (runs)
+  // ก้อนศูนย์ใช้ Blob 1 MB ก้อนเดียวอ้างอิงซ้ำ จึงไม่จองหน่วยความจำจริง
+  let ZERO;
+  function zeros(n) {
+    ZERO = ZERO || new Blob([new Uint8Array(1048576)]);
+    const parts = [];
+    while (n >= 1048576) { parts.push(ZERO); n -= 1048576; }
+    if (n > 0) parts.push(ZERO.slice(0, n));
+    return parts;
+  }
+  const baseSize = (base) => base.kind === 'zero' ? base.size : base.blob.size;
+  const baseSlice = (base, a, b) => base.kind === 'zero' ? zeros(b - a) : [base.blob.slice(a, b)];
+  function paintRuns(runs) {
+    // รวม runs ตามลำดับเวลา (อันหลังทับอันก่อน) ให้เป็นช่วงไม่ซ้อนกัน เรียงตามตำแหน่ง
+    let out = [];
+    for (const r of runs) {
+      const o = r.o, e = r.o + r.blob.size, nx = [];
+      for (const q of out) {
+        const qe = q.o + q.blob.size;
+        if (qe <= o || q.o >= e) { nx.push(q); continue; }
+        if (q.o < o) nx.push({ o: q.o, blob: q.blob.slice(0, o - q.o) });
+        if (qe > e) nx.push({ o: e, blob: q.blob.slice(e - q.o) });
+      }
+      nx.push(r);
+      out = nx;
+    }
+    return out.sort((a, b) => a.o - b.o);
+  }
+  function composeDisk(base, runs) {
+    const size = baseSize(base), parts = [];
+    let pos = 0;
+    for (const r of paintRuns(runs)) {
+      if (r.o > pos) parts.push(...baseSlice(base, pos, r.o));
+      parts.push(r.blob); pos = r.o + r.blob.size;
+    }
+    if (pos < size) parts.push(...baseSlice(base, pos, size));
+    return new File(parts, 'disk.img', { type: 'application/octet-stream' });
+  }
+  function writtenRuns(buf) {
+    // ช่วงที่ระบบในเครื่องเขียนจริง (บล็อกละ 256 ไบต์) รวมบล็อกที่ติดกันเป็นก้อนเดียว
+    const ks = Array.from(buf.block_cache_is_write || buf.block_cache.keys()).sort((a, b) => a - b);
+    const runs = [];
+    let i = 0;
+    while (i < ks.length) {
+      let j = i;
+      while (j + 1 < ks.length && ks[j + 1] === ks[j] + 1) j++;
+      const parts = [];
+      for (let k = i; k <= j; k++) parts.push(buf.block_cache.get(ks[k]));
+      runs.push({ o: ks[i] * 256, blob: new Blob(parts) });
+      i = j + 1;
+    }
+    return runs;
+  }
+  let diskBase = null, diskRuns = [];
+
+  $('#btnBoot').onclick = () => mode === 'custom' ? bootCustom() : boot(null);
   $('#btnResume').onclick = async () => {
     const s = await loadSlot();
     if (!s) return;
@@ -123,7 +226,7 @@
   term.loadAddon(fit);
   let termOpened = false;
 
-  let emu = null, emuReady = false, booted = false, view = 'term', ctrl = false;
+  let machine = 'linux', emu = null, emuReady = false, booted = false, view = 'term', ctrl = false;
   let outBuf = [], outPending = false, tail = '';
 
   function sendSerial(str) {
@@ -171,7 +274,7 @@
     bootTimer = setInterval(() => {
       const p = Math.min(92, 5 + (performance.now() - bootStart) / 60);
       $('#bootBar').style.width = p + '%';
-      if (p > 30) $('#bootMsg').textContent = 'กำลังบูต Linux…';
+      if (p > 30 && machine === 'linux') $('#bootMsg').textContent = 'กำลังบูต Linux…';
     }, 200);
   }
   function bootDone() {
@@ -184,10 +287,68 @@
     lastWs = '';
     syncSize();
     if (view === 'term') term.focus();
+    if (machine === 'custom') setStatus('run', 'ทำงาน · RAM ' + ram + ' MB');
+  }
+
+  let hddFile = null;
+  function vmChrome(custom) {
+    $('.tabs').classList.toggle('hidden', custom);
+    $('#mSave').classList.toggle('hidden', custom);
+    $('#shareSec').classList.toggle('hidden', custom);
+    ['#mDisk', '#mDiskDl', '#mEject', '#mCAD'].forEach((q) => $(q).classList.toggle('hidden', !custom));
+    $('#mBtns').classList.toggle('hidden', !custom || finePointer);
+    $('#mHint').classList.toggle('hidden', !custom || !finePointer);
+    $('#btnKb').classList.toggle('hidden', custom);
+    $('.st .t').textContent = custom ? 'MiniVM · OS ของคุณ' : 'MiniVM';
+  }
+  const finePointer = matchMedia('(pointer:fine)').matches;
+
+  async function bootCustom() {
+    let hdd;
+    try {
+      if (hddChoice === 'file') { diskBase = imgFile && { kind: 'blob', blob: imgFile }; diskRuns = []; }
+      else if (hddChoice === 'saved') { const d = await loadDisk(); diskBase = d && d.base; diskRuns = (d && d.runs) || []; }
+      else { diskBase = { kind: 'zero', size: +hddChoice * 1048576 }; diskRuns = []; }
+      hdd = diskBase && composeDisk(diskBase, diskRuns);
+    } catch (e) { return toast('สร้างดิสก์ไม่ได้: ' + (e.message || e)); }
+    hddFile = hdd || null;
+    machine = 'custom';
+    vmChrome(true);
+    $('#home').classList.add('hidden');
+    $('#vm').classList.remove('hidden');
+    setView('screen');
+    setStatus('boot', 'กำลังเปิดเครื่อง');
+    bootUi('กำลังเปิดเครื่อง…');
+    booted = false;
+    const [wasm, bios, vga] = await Promise.all(['v86.wasm', 'seabios.bin', 'vgabios.bin'].map(asset));
+    const opt = {
+      wasm_fn: async (imports) => (await WebAssembly.instantiate(wasm, imports)).instance.exports,
+      memory_size: ram * 1048576,
+      vga_memory_size: 8 * 1048576,
+      screen_container: $('#screen'),
+      bios: { buffer: bios }, vga_bios: { buffer: vga },
+      acpi: true,
+      boot_order: isoFile ? 0x123 : 0x132, // 1=ฟลอปปี้ 2=ฮาร์ดดิสก์ 3=ซีดี (หลักขวาสุดได้ก่อน)
+      autostart: true,
+      disable_speaker: true,
+    };
+    if (isoFile) opt.cdrom = { buffer: isoFile, async: true };
+    if (hddFile) opt.hda = { buffer: hddFile, async: true };
+    emuReady = false;
+    emu = new V86(opt);
+    window.__emu = emu;
+    emu.keyboard_set_enabled(true);
+    emu.add_listener('emulator-ready', () => { emuReady = true; });
+    emu.add_listener('emulator-started', () => setTimeout(bootDone, 300));
+    emu.add_listener('screen-set-size', () => setTimeout(scaleScreen, 30));
   }
 
   async function boot(state) {
+    machine = 'linux';
+    vmChrome(false);
     $('#home').classList.add('hidden');
+    $('#vm').classList.remove('hidden');
+    setView('term');
     $('#vm').classList.remove('hidden');
     setStatus('boot', state ? 'กำลังกู้คืน' : 'กำลังบูต');
     bootUi('กำลังโหลดเครื่องจำลอง…');
@@ -253,7 +414,7 @@
   // ---------- หน้าจอ VGA ----------
   function scaleScreen() {
     const s = $('#screen');
-    s.style.transform = '';
+    s.style.transform = ''; s.style.width = ''; s.style.marginBottom = ''; s.style.marginRight = '';
     const w = s.offsetWidth, h = s.offsetHeight;
     if (!w) return;
     const k = Math.min(1.6, ($('#screenWrap').clientWidth - 8) / w);
@@ -269,6 +430,8 @@
     $('#termWrap').classList.toggle('hidden', v !== 'term');
     $('#screenWrap').classList.toggle('hidden', v !== 'screen');
     if (emu) emu.keyboard_set_enabled(v === 'screen');
+    $('#keys').classList.toggle('hidden', v !== 'term');
+    $('#keys2').classList.toggle('hidden', v !== 'screen');
     if (v === 'term') { syncSize(); term.focus(); } else { term.blur(); scaleScreen(); }
   }
   $$('.tab').forEach((t) => t.onclick = () => setView(t.dataset.view));
@@ -279,15 +442,30 @@
     const up = codes.length === 2 ? [0xe0, codes[1] | 0x80] : [codes[0] | 0x80];
     emu.keyboard_send_scancodes(codes.concat(up));
   }
-  function vgaText(t) {
+  let vgaText = function (t) {
     if (!emu) return;
     if (ctrl) { emu.keyboard_send_scancodes([0x1d]); emu.keyboard_send_text(t); emu.keyboard_send_scancodes([0x9d]); setCtrl(false); }
     else emu.keyboard_send_text(t);
-  }
+  };
   const kb = $('#phoneKb');
   const openKb = () => { kb.value = ''; kb.focus(); };
   $('#btnKb').onclick = openKb;
-  $('#screenWrap').addEventListener('click', (e) => { if (e.target.id !== 'btnKb') openKb(); });
+  $('#screenWrap').addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    if (machine === 'custom') { if (finePointer && emu) { try { emu.lock_mouse(); } catch (x) {} } }
+    else openKb();
+  });
+  // ปุ่มคลิกเมาส์สำหรับจอสัมผัส (ลากนิ้วบนจอ = เลื่อนเมาส์)
+  function mclick(btn) {
+    if (!emu) return;
+    const down = [btn === 0, false, btn === 2];
+    emu.bus.send('mouse-click', down);
+    setTimeout(() => emu && emu.bus.send('mouse-click', [false, false, false]), 60);
+  }
+  ['#mL', '#mR'].forEach((q, i) => {
+    $(q).addEventListener('pointerdown', (e) => e.preventDefault());
+    $(q).onclick = (e) => { e.stopPropagation(); mclick(i ? 2 : 0); };
+  });
   const KMAP = { Enter: 'enter', Backspace: 'bs', Tab: 'tab', Escape: 'esc', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   kb.addEventListener('keydown', (e) => {
     if (!emu) return;
@@ -322,6 +500,31 @@
     };
   });
 
+  const SC2 = Object.assign({}, SC, { del: [0xe0, 0x53], f3: [0x3d], f8: [0x42] });
+  const MOD = { ctrl: 0x1d, alt: 0x38 };
+  const mods = { ctrl: false, alt: false };
+  function paintMods() { $$('#keys2 [data-m]').forEach((b) => b.classList.toggle('on', mods[b.dataset.m])); }
+  function withMods(fn) {
+    const on = Object.keys(mods).filter((m) => mods[m]);
+    if (on.length) emu.keyboard_send_scancodes(on.map((m) => MOD[m]));
+    fn();
+    if (on.length) emu.keyboard_send_scancodes(on.map((m) => MOD[m] | 0x80));
+    on.forEach((m) => mods[m] = false); paintMods();
+  }
+  $$('#keys2 .k').forEach((b) => {
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.onclick = () => {
+      if (!emu) return;
+      const m = b.dataset.m, k = b.dataset.s;
+      if (m) { mods[m] = !mods[m]; return paintMods(); }
+      if (k === 'kb') return openKb();
+      withMods(() => scTap(SC2[k]));
+    };
+  });
+  // ตัวอักษรจากแป้นพิมพ์มือถือ ใช้ Ctrl/Alt ที่กดค้างไว้ด้วย
+  const vgaText0 = vgaText;
+  vgaText = (t) => { if (!emu) return; if (mods.ctrl || mods.alt) withMods(() => emu.keyboard_send_text(t)); else vgaText0(t); };
+
   // ---------- เมนู ----------
   function openSheet() { $('#scrim').classList.remove('hidden'); $('#sheet').classList.remove('hidden'); listFiles(); refreshResume(); }
   function closeSheet() { $('#scrim').classList.add('hidden'); $('#sheet').classList.add('hidden'); if (view === 'term') term.focus(); }
@@ -352,9 +555,60 @@
     }
     if (wasRun && !paused) emu.run();
   };
+  function findDisk() {
+    // หา buffer ของฮาร์ดดิสก์ใน v86 (อ็อบเจกต์ที่ถือไฟล์ของเรา)
+    const seen = new Set(), q = [[emu.v86, 0]];
+    while (q.length) {
+      const [o, d] = q.shift();
+      if (!o || typeof o !== 'object' || seen.has(o) || d > 6) continue;
+      seen.add(o);
+      if (o.file === hddFile && typeof o.get_as_file === 'function') return o;
+      if (ArrayBuffer.isView(o) || o instanceof ArrayBuffer) continue;
+      for (const k of Object.keys(o)) { try { const v = o[k]; if (v && typeof v === 'object') q.push([v, d + 1]); } catch (e) {} }
+    }
+    return null;
+  }
+  function diskNow() {
+    const b = findDisk();
+    if (!b) throw new Error('ไม่พบฮาร์ดดิสก์');
+    return b.get_as_file('disk.img');
+  }
+  $('#mDisk').onclick = async () => {
+    if (!emu || !hddFile) return;
+    closeSheet();
+    toast('กำลังบันทึกฮาร์ดดิสก์… (ดิสก์ใหญ่อาจใช้เวลานาน)', 600000);
+    const wasRun = emu.is_running();
+    if (wasRun) emu.stop();
+    try {
+      const b = findDisk();
+      if (!b) throw new Error('ไม่พบฮาร์ดดิสก์');
+      const runs = paintRuns(diskRuns.concat(writtenRuns(b)));
+      const used = runs.reduce((n, r) => n + r.blob.size, 0) + (diskBase.kind === 'blob' ? diskBase.blob.size : 0);
+      await dbOp('readwrite', (st) => st.put({ base: diskBase, runs, used, date: Date.now() }, 'disk1'));
+      diskRuns = runs;
+      toast('บันทึกฮาร์ดดิสก์แล้ว (ใช้พื้นที่ ' + fmtSize(used) + ')');
+      refreshSavedDisk();
+    } catch (e) { toast('บันทึกไม่สำเร็จ: ' + (e.message || e)); }
+    if (wasRun && !paused) emu.run();
+  };
+  $('#mDiskDl').onclick = () => {
+    if (!emu || !hddFile) return;
+    closeSheet();
+    try {
+      const f = diskNow();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = 'minivm-disk.img';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) { toast('ดาวน์โหลดไม่ได้: ' + (e.message || e)); }
+  };
+  $('#mEject').onclick = () => { if (emu) { emu.eject_cdrom(); toast('นำแผ่นออกแล้ว'); } closeSheet(); };
+  $('#mCAD').onclick = () => { if (emu) emu.keyboard_send_scancodes([0x1d, 0x38, 0xe0, 0x53, 0xe0, 0xd3, 0xb8, 0x9d]); closeSheet(); };
+
   $('#mRestart').onclick = async () => {
     if (!emu) return;
     closeSheet();
+    if (machine === 'custom') { emu.restart(); booted = false; bootUi('กำลังรีสตาร์ท…'); setTimeout(bootDone, 500); return; }
     setStatus('boot', 'กำลังรีสตาร์ท');
     bootUi('กำลังรีสตาร์ท…');
     // เก็บไฟล์ในโฟลเดอร์แชร์ (ชั้นบนสุด) ไว้ แล้วเปิดเครื่องใหม่
@@ -380,6 +634,7 @@
     $('#vm').classList.add('hidden');
     $('#home').classList.remove('hidden');
     refreshResume();
+    refreshSavedDisk();
   };
 
   // ---------- โฟลเดอร์แชร์ ----------
