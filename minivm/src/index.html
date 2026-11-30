@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#121820">
+<title>MiniVM</title>
+<link rel="stylesheet" href="../vendor/xterm/xterm.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- หน้าเปิดเครื่อง -->
+<section id="home">
+  <div class="logo">
+    <svg viewBox="0 0 48 48"><rect x="4" y="7" width="40" height="28" rx="5" fill="#18202b" stroke="#3ddc97" stroke-width="2.5"/><path d="M12 17l6 4-6 4M21 26h9" stroke="#3ddc97" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 41h14M24 35v6" stroke="#8b98a8" stroke-width="2.5" stroke-linecap="round"/></svg>
+    <h1>Mini<b>VM</b></h1>
+  </div>
+  <p class="sub">คอมพิวเตอร์จำลอง Linux ในเบราว์เซอร์ ใช้ได้ไม่ต้องต่อเน็ต</p>
+
+  <div class="card">
+    <div class="machine">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#3ddc97" stroke-width="1.8"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#3ddc97" fill-opacity=".25"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" stroke-linecap="round"/></svg></div>
+      <div>
+        <div class="nm">เครื่อง Linux ขนาดเล็ก</div>
+        <div class="sp">Linux 6.8 · BusyBox 1.36 · x86 32 บิต<br>หน้าจอเทอร์มินัล + หน้าจอ VGA</div>
+      </div>
+    </div>
+    <div class="row"><span class="lbl">หน่วยความจำ (RAM)</span>
+      <div class="chips" id="ramChips">
+        <button class="chip" data-ram="128">128 MB</button>
+        <button class="chip" data-ram="256">256 MB</button>
+        <button class="chip" data-ram="512">512 MB</button>
+      </div>
+    </div>
+    <button class="btn pri" id="btnBoot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>เปิดเครื่อง</button>
+    <button class="btn sec hidden" id="btnResume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg><span>ทำต่อจากที่บันทึกไว้</span></button>
+  </div>
+  <p class="note">ทุกอย่างทำงานในเครื่องของคุณเอง ไฟล์ที่อยู่ในเครื่องจำลองจะหายเมื่อปิด ยกเว้นกด “บันทึกสถานะเครื่อง”</p>
+</section>
+
+<!-- หน้าเครื่องทำงาน -->
+<section id="vm" class="hidden">
+  <header>
+    <button class="ib" id="btnMenu" aria-label="เมนู"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="st"><span class="t">MiniVM</span><span class="s"><i class="dot" id="dot"></i><span id="stTxt">กำลังบูต</span></span></div>
+    <div class="sp1"></div>
+    <div class="tabs"><button class="tab on" data-view="term">เทอร์มินัล</button><button class="tab" data-view="screen">หน้าจอ</button></div>
+  </header>
+  <main>
+    <div id="termWrap"><div id="term"></div></div>
+    <div id="screenWrap" class="hidden">
+      <div id="screen"><div></div><canvas></canvas></div>
+      <textarea id="phoneKb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="kbhint" id="btnKb">⌨ แตะเพื่อพิมพ์</button>
+    </div>
+    <div id="bootOv"><div class="spin"></div><div id="bootMsg">กำลังโหลดเครื่องจำลอง…</div><div class="bar"><i id="bootBar"></i></div></div>
+  </main>
+  <div id="keys">
+    <button class="k" data-k="esc">Esc</button>
+    <button class="k" data-t="/">/</button>
+    <button class="k" data-t="-">-</button>
+    <button class="k" data-k="up">↑</button>
+    <button class="k" data-t="|">|</button>
+    <button class="k" data-k="cc">^C</button>
+    <button class="k" data-k="tab">Tab</button>
+    <button class="k" data-k="ctrl" id="kCtrl">Ctrl</button>
+    <button class="k" data-k="left">←</button>
+    <button class="k" data-k="down">↓</button>
+    <button class="k" data-k="right">→</button>
+    <button class="k" data-t="~">~</button>
+  </div>
+</section>
+
+<div id="scrim" class="hidden"></div>
+<div id="sheet" class="hidden">
+  <div class="grab"></div>
+  <div class="sh">เครื่อง</div>
+  <button class="mi" id="mPause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span class="x">หยุดชั่วคราว<small>หยุด CPU ไว้ ประหยัดแบต</small></span></button>
+  <button class="mi" id="mSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg><span class="x">บันทึกสถานะเครื่อง<small id="saveInfo">เก็บทุกอย่างไว้ เปิดแอปใหม่ทำต่อได้</small></span></button>
+  <button class="mi" id="mRestart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg><span class="x">รีสตาร์ท<small>เริ่มเครื่องใหม่ (ข้อมูลที่ไม่ได้บันทึกจะหาย)</small></span></button>
+  <button class="mi bad" id="mOff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span class="x">ปิดเครื่อง</span></button>
+  <div class="sh">โฟลเดอร์แชร์ (/root/share)</div>
+  <button class="mi" id="mUpload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span class="x">ส่งไฟล์เข้าเครื่อง<small>ไฟล์จะไปอยู่ที่ /root/share</small></span></button>
+  <div id="files"></div>
+  <input type="file" id="fileIn" multiple class="hidden">
+</div>
+<div id="toast" class="hidden"></div>
+
+<!--VENDOR-->
+<script src="../vendor/xterm/xterm.js"></script>
+<script src="../vendor/xterm/addon-fit.js"></script>
+<script src="../vendor/v86/libv86.js"></script>
+<!--/VENDOR-->
+<script src="app.js"></script>
+</body>
+</html>

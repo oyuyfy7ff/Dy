@@ -1,0 +1,24 @@
+#!/bin/sh
+# init ของ MiniVM — busybox ล้วน
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=linux
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /tmp /mnt/host /var/log
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmp /tmp
+hostname minivm
+ip link set lo up 2>/dev/null
+# โฟลเดอร์แลกไฟล์กับเบราว์เซอร์ (virtio 9p)
+if mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/host 2>/dev/null; then
+  rmdir /root/share 2>/dev/null; ln -sf /mnt/host /root/share
+fi
+dmesg -n 1
+mkdir -p /root/share 2>/dev/null
+clear
+cat /etc/motd
+# shell บนหน้าจอ VGA และบน serial (ใช้คู่กันได้)
+setsid sh -c 'printf "\\033[2J\\033[H" >/dev/ttyS0; cat /etc/motd >/dev/ttyS0; exec sh -l </dev/ttyS0 >/dev/ttyS0 2>&1' &
+while true; do
+  setsid sh -c 'exec sh -l </dev/tty1 >/dev/tty1 2>&1'
+done

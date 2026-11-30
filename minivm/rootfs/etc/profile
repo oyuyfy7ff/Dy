@@ -1,0 +1,17 @@
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=linux
+cd /root
+alias ll='ls -la'
+alias ls='ls --color=auto'
+# แอปเขียนขนาดจอไว้ที่ไฟล์นี้ (ผ่าน 9p) ทุกครั้งที่หน้าจอเปลี่ยนขนาด
+__ws() { [ -r /mnt/host/.winsize ] && stty $(cat /mnt/host/.winsize) 2>/dev/null; }
+case "$(tty)" in
+  /dev/ttyS0) export TERM=xterm-256color
+    PS1='$(__ws)\[\e[1;32m\]root@minivm\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]# ' ;;
+  *) PS1='\[\e[1;32m\]root@minivm\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]# ' ;;
+esac
+help() {
+  echo "Commands: ls cd cat vi top free df uname ps mkdir rm cp mv"
+  echo "          grep sed awk wc date cal hexdump less clear"
+  echo "Try:      sh hello.sh"
+  echo "Shared folder: /root/share  (upload/download in the app menu)"
+}
